@@ -108,6 +108,10 @@ class ScanCallbacks:
         """Called when the AI makes a decision."""
         pass
 
+    async def on_llm_reasoning(self, role: str, content: str) -> None:
+        """Called to stream live reasoning chunks."""
+        pass
+
     async def on_error(self, error: str) -> None:
         """Called when a non-fatal error occurs."""
         pass
@@ -498,18 +502,23 @@ class Orchestrator:
         full_prompt = f"{memory_context}\n\n{endpoint_context}\n\n{prompt}"
 
         try:
-            response = await self._llm.generate(
+            stream = self._llm.generate_stream(
                 role="reasoning",
                 prompt=full_prompt,
                 temperature=0.3,
             )
+
+            full_response = ""
+            async for chunk in stream:
+                full_response += chunk
+                await self._callbacks.on_llm_reasoning("recon", chunk)
 
             self._memory.log_reasoning(
                 phase="recon",
                 action="ai_recon_analysis",
                 reasoning="Analyzed target tech stack and attack surface",
                 decision="Identified priority attack vectors",
-                outcome=response.content[:200] if response.content else "empty response",
+                outcome=full_response[:200] if full_response else "empty response",
             )
 
             self._task_tree.complete_task(task_id, summary="Attack surface analyzed")
@@ -605,18 +614,23 @@ class Orchestrator:
         )
 
         try:
-            response = await self._llm.generate(
+            stream = self._llm.generate_stream(
                 role="reasoning",
                 prompt=full_prompt,
                 temperature=0.3,
             )
+
+            full_response = ""
+            async for chunk in stream:
+                full_response += chunk
+                await self._callbacks.on_llm_reasoning("analysis", chunk)
 
             self._memory.log_reasoning(
                 phase="analysis",
                 action="attack_planning",
                 reasoning="Analyzed endpoints and tech stack for attack strategy",
                 decision="Created prioritized attack plan",
-                outcome=response.content[:200] if response.content else "empty",
+                outcome=full_response[:200] if full_response else "empty",
             )
 
             self._task_tree.complete_task(task_id, summary="Attack plan created")

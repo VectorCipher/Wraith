@@ -285,6 +285,56 @@ class LLMClient:
                         pass
                 raise LLMConnectionError(f"HTTP error communicating with OpenRouter: {e}")
                 
+    async def _openrouter_chat_stream(self, model: str, messages: list[dict], options: dict) -> AsyncGenerator[str, None]:
+        """Make a streaming request to OpenRouter API using httpx."""
+        import httpx
+        import json
+        
+        if not settings.openrouter_api_key:
+            raise LLMConnectionError("OpenRouter API key is not configured in settings or CLI prompt.")
+            
+        headers = {
+            "Authorization": f"Bearer {settings.openrouter_api_key}",
+            "HTTP-Referer": "https://github.com/VectorCipher/Wraith",
+            "X-Title": "WRAITH Autonomous Pentester",
+        }
+        
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": options.get("temperature", 0.3),
+            "stream": True,
+        }
+        
+        if "num_predict" in options:
+            payload["max_tokens"] = options["num_predict"]
+        if "top_p" in options:
+            payload["top_p"] = options["top_p"]
+            
+        async with httpx.AsyncClient(timeout=float(self._timeout)) as client:
+            try:
+                async with client.stream(
+                    "POST",
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                ) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        if line.startswith("data: "):
+                            data = line[6:]
+                            if data == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data)
+                                token = chunk["choices"][0]["delta"].get("content", "")
+                                if token:
+                                    yield token
+                            except (json.JSONDecodeError, KeyError, IndexError):
+                                pass
+            except httpx.HTTPError as e:
+                raise LLMConnectionError(f"HTTP error communicating with OpenRouter (stream): {e}")
+                
     def _parse_openrouter_response(
         self,
         raw_response: dict,
@@ -338,6 +388,18 @@ class LLMClient:
         generated. Yields content strings as they arrive from Ollama.
 
         """
+        if settings.llm_provider == "openrouter":
+            messages = [{"role": "user", "content": prompt}]
+            async for chunk in self.chat_stream(
+                role=role,
+                messages=messages,
+                system_prompt=system_prompt,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            ):
+                yield chunk
+            return
+
         model_config = self._get_model_config(role)
         model_name = settings.model if settings.llm_provider == "openrouter" and settings.model else model_config["model_name"]
 
@@ -394,21 +456,29 @@ class LLMClient:
         )
 
         try:
-            stream = await self._client.chat(
-                model=model_name,
-                messages=full_messages,
-                options=options,
-                stream=True,
-            )
-
-            async for chunk in stream:
-                message = self._safe_get(chunk, "message", {})
-                if isinstance(message, dict):
-                    token = message.get("content", "")
-                else:
-                    token = getattr(message, "content", "")
-                if token:
+            if settings.llm_provider == "openrouter":
+                stream = self._openrouter_chat_stream(
+                    model=model_name,
+                    messages=full_messages,
+                    options=options,
+                )
+                async for token in stream:
                     yield token
+            else:
+                stream = await self._client.chat(
+                    model=model_name,
+                    messages=full_messages,
+                    options=options,
+                    stream=True,
+                )
+                async for chunk in stream:
+                    message = self._safe_get(chunk, "message", {})
+                    if isinstance(message, dict):
+                        token = message.get("content", "")
+                    else:
+                        token = getattr(message, "content", "")
+                    if token:
+                        yield token
 
         except Exception as e:
             self._handle_error(e, model_name)

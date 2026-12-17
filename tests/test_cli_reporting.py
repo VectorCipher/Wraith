@@ -1,6 +1,7 @@
 """Exercise real Typer commands with inert substitutes for every active service."""
 import asyncio
 import importlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from unittest.mock import Mock, patch
 from typer.testing import CliRunner
 
 from cli.outcome import finish_run
+from cli.help_text import COMMANDS, DESCRIPTION, root_help
 from databases.db import DatabaseManager
 from models.scan import ScanState, ScanStatus
 
@@ -27,6 +29,33 @@ def offline_cli():
 
 
 class ReportingCLI(unittest.TestCase):
+    def test_root_help_matches_typer(self):
+        cli = offline_cli()
+        registered = {
+            command.name or command.callback.__name__.replace("_", "-"): command.help
+            for command in cli.app.registered_commands
+        }
+        self.assertEqual(registered, COMMANDS)
+        self.assertEqual(cli.app.info.help, DESCRIPTION)
+        self.assertIn("--help", root_help())
+        for name, description in registered.items():
+            self.assertIn(name, root_help())
+            self.assertIn(description, root_help())
+
+    def test_help_without_site_packages(self):
+        entry = Path(__file__).resolve().parents[1] / "agent" / "wraith.py"
+        with tempfile.TemporaryDirectory() as cwd:
+            for args in ([], ["--help"]):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [sys.executable, "-I", "-S", "-B", str(entry), *args],
+                        cwd=cwd, capture_output=True, text=True, timeout=15,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr, "")
+                    self.assertEqual(result.stdout, root_help() + "\n")
+            self.assertEqual(list(Path(cwd).iterdir()), [])
+
     def test_terminal_status_to_report(self):
         cli = offline_cli()
         runner = CliRunner()
@@ -69,5 +98,4 @@ class ReportingCLI(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    # This entry point is only for timing a new process with help output.
-    offline_cli().app(args=["--help"], prog_name="wraith")
+    unittest.main()

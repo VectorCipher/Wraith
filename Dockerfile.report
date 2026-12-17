@@ -1,0 +1,15 @@
+FROM python:3.11-slim
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY tests/requirements-report.txt /app/requirements.txt
+RUN python -m pip install --no-cache-dir -r requirements.txt && python -m pip check
+COPY agent/models/*.py /app/models/
+COPY agent/utils/*.py /app/utils/
+COPY agent/databases/db.py /app/databases/
+COPY agent/reporters/html_reporter.py /app/reporters/
+COPY agent/reporters/templates/report.html /app/reporters/templates/
+COPY agent/report_export.py /app/
+RUN mkdir /input /output && chown 10001:10001 /output
+USER 10001:10001
+ENTRYPOINT ["python", "/app/report_export.py"]
+CMD ["--help"]

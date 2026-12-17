@@ -1,5 +1,4 @@
 """Offline microbenchmark with fixed synthetic records. Run with agent on PYTHONPATH."""
-import subprocess
 import sys
 from pathlib import Path
 from statistics import median
@@ -9,18 +8,7 @@ from time import perf_counter
 from databases.db import DatabaseManager
 from models.target import Endpoint
 from reporters.html_reporter import HtmlReporter
-
-
-def cold_help():
-    times = []
-    for _ in range(30):
-        start = perf_counter()
-        subprocess.run(
-            [sys.executable, str(Path(__file__).with_name("test_cli_reporting.py"))],
-            stdout=subprocess.DEVNULL, check=True, timeout=30,
-        )
-        times.append(perf_counter() - start)
-    print(f"stubbed_help median {median(times)*1000:.3f} ms, p95 {sorted(times)[28]*1000:.3f} ms")
+from help_baseline import cold_help
 
 
 def measure():

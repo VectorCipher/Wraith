@@ -36,14 +36,8 @@ class ScanMode(str, Enum):
                WRAITH attacks from the outside like a real attacker.
                Crawls, fuzzes, and exploits the live application.
 
-    WHITEBOX:  Source code IS available.
-               WRAITH reads code first to find vulnerable patterns,
-               then attacks the live app to confirm them.
-
-    FULL:      Both modes combined (recommended).
-               Reads source code AND attacks from outside.
-               Maximum coverage — finds things neither mode
-               would catch alone.
+    WHITEBOX:  Reserved. Source analysis is not implemented.
+    FULL:      Currently provides black-box coverage only.
     """
 
     BLACKBOX = "blackbox"
@@ -86,14 +80,7 @@ class ScanConfig(BaseModel):
     Created from CLI arguments when the user launches a scan.
     Immutable after creation — represents what the user ASKED for.
 
-    Example CLI command and resulting config:
-      $ wraith scan --target http://localhost:5000 --mode full --source ./src
-
-      ScanConfig(
-          target_url="http://localhost:5000",
-          mode=ScanMode.FULL,
-          source_path="./src",
-      )
+    The source_path field is reserved for future use.
     """
 
     target_url: str

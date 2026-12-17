@@ -28,6 +28,29 @@ class ReportSafety(unittest.TestCase):
     def export(self):
         return Path(self.reporter.generate_report("test")).read_text(encoding="utf-8")
 
+    def test_connections_close_without_garbage_collection(self):
+        # Retain handles so cleanup cannot accidentally rely on reference counting.
+        handles = []
+        connect = sqlite3.connect
+
+        def track(*args, **kwargs):
+            handle = connect(*args, **kwargs)
+            handles.append(handle)
+            self.addCleanup(handle.close)
+            return handle
+
+        with patch.object(sqlite3, "connect", side_effect=track):
+            db = DatabaseManager(self.db.db_path)
+            db.update_scan_status("test", "partial", complete=True)
+            self.assertEqual(db.get_scan("test")["status"], "partial")
+            self.export()
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.save_scan("invalid", None, "running")
+        self.assertTrue(handles)
+        for handle in handles:
+            with self.assertRaises(sqlite3.ProgrammingError):
+                handle.execute("SELECT 1")
+
     def test_outcomes(self):
         for case, status, code in [
             ("completed", "completed", 0), ("failed", "failed", 1),

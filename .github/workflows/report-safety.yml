@@ -5,6 +5,7 @@ permissions:
 jobs:
   report-tests:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.11"]
@@ -17,6 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Require root help p95 below 500 ms before installing dependencies
+        run: python tests/help_baseline.py
       - run: python -m pip install -r tests/requirements-report.txt
       - name: Verify reporting dependency compatibility
         run: python -m pip check
@@ -33,3 +36,17 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tests/check_container_exclusions.py
+      - name: Build and test the standalone offline report image
+        run: |
+          docker build --no-cache -f Dockerfile.report -t wraith-report:check .
+          docker run --rm --network none --read-only wraith-report:check --help
+          mkdir -p "$RUNNER_TEMP/report-input" "$RUNNER_TEMP/report-output"
+          docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
+            -v "$RUNNER_TEMP/report-input:/data" --entrypoint python wraith-report:check \
+            -c "from databases.db import DatabaseManager; DatabaseManager('/data/wraith.db').save_scan('demo','https://example.invalid/?key=CANARY','partial')"
+          docker run --rm --network none --read-only --cap-drop ALL --user "$(id -u):$(id -g)" \
+            -v "$RUNNER_TEMP/report-input:/input:ro" -v "$RUNNER_TEMP/report-output:/output" \
+            wraith-report:check demo
+          file="$RUNNER_TEMP/report-output/wraith_report_demo.html"
+          grep -q 'Incomplete assessment' "$file"
+          if grep -q CANARY "$file"; then exit 1; fi

@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, List, Optional
 from datetime import datetime
 
-from config import settings
 from utils.logger import get_logger
 from models.vulnerability import Vulnerability
 from models.target import Endpoint

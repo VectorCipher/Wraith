@@ -1,0 +1,12 @@
+**/.env*
+**/*.pem
+**/*.key
+**/*.db*
+**/*.sqlite*
+**/data
+**/reports
+**/logs
+**/*.log
+**/__pycache__
+**/.wraith
+**/.venv*

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WRAITH Scan Report - {{ target_url }}</title>
     <style>
@@ -166,7 +167,7 @@
             <div class="value" style="font-size: 1.2rem;">{{ end_time or "In Progress" }}</div>
         </div>
         <div class="stat-card">
-            <h3>Endpoints Tested</h3>
+            <h3>Endpoints Recorded</h3>
             <div class="value">{{ endpoints|length }}</div>
         </div>
     </div>
@@ -194,34 +195,26 @@
         </div>
     </div>
 
-    <h2 class="section-title">Discovered Vulnerabilities</h2>
+    {% if status != "completed" %}
+    <p role="alert">Incomplete assessment. Results may be missing.</p>
+    {% endif %}
+    <h2 class="section-title">Findings for review</h2>
+    <p>These records require independent review. Raw evidence, paths and free text are omitted to protect sensitive data.</p>
     
     {% if vulnerabilities %}
         {% for vuln in vulnerabilities %}
         <div class="vuln-card">
             <h3>
                 <span class="vuln-badge badge-{{ vuln.severity.value }}">{{ vuln.severity.value }}</span>
-                {{ vuln.title }}
+                Finding {{ loop.index }}
             </h3>
             
             <p><strong>Type:</strong> {{ vuln.vuln_type.value }}</p>
-            <p><strong>Endpoint:</strong> <code>{{ vuln.endpoint }}</code></p>
-            
-            <h4>Description</h4>
-            <p>{{ vuln.description }}</p>
-            
-            {% if vuln.evidence %}
-            <h4>Evidence</h4>
-            <div class="code-block">
-                <strong>Payload:</strong> {{ vuln.evidence[0].payload_used }}<br><br>
-                <strong>Response snippet:</strong><br>
-                {{ vuln.evidence[0].response_received }}
-            </div>
-            {% endif %}
+            <p>Evidence records: {{ vuln.evidence|length }}</p>
         </div>
         {% endfor %}
     {% else %}
-        <p>No vulnerabilities discovered.</p>
+        <p>No findings recorded. This does not establish that the application is secure.</p>
     {% endif %}
 
     <h2 class="section-title">Attack Surface (Endpoints)</h2>
@@ -229,7 +222,7 @@
         <thead>
             <tr>
                 <th>Method</th>
-                <th>Path</th>
+                <th>Reference</th>
                 <th>Auth Required</th>
                 <th>Parameters</th>
             </tr>
@@ -237,8 +230,8 @@
         <tbody>
             {% for ep in endpoints %}
             <tr>
-                <td><code>{{ ep.method }}</code></td>
-                <td><code>{{ ep.path }}</code></td>
+                <td><code>{{ ep.method if ep.method in ['GET','POST','PUT','DELETE','PATCH','HEAD','OPTIONS'] else 'Other' }}</code></td>
+                <td>Endpoint {{ loop.index }}</td>
                 <td>{{ "Yes" if ep.auth_required else "No" }}</td>
                 <td>{{ ep.parameters|length }}</td>
             </tr>

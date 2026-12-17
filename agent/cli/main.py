@@ -1,6 +1,5 @@
 import asyncio
-import sys
-from typing import Optional
+from cli.outcome import finish_run
 
 import typer
 from rich.console import Console
@@ -24,17 +23,19 @@ def scan(
     mode: ScanMode = typer.Option(
         ScanMode.FULL, 
         "--mode", "-m", 
-        help="Scan mode (fast, full, whitebox)"
+        help="Blackbox or full. Full currently excludes source analysis."
     ),
     max_duration: int = typer.Option(
         60,
         "--max-duration", "-d",
-        help="Maximum time budget in minutes"
+        min=1, help="Agent time budget in minutes"
     ),
 ):
     """
     Start an autonomous penetration test against a target URL.
     """
+    if mode == ScanMode.WHITEBOX:
+        raise typer.BadParameter("Whitebox source analysis is not implemented.")
     from config import settings
     
     console.print("\n[cyan]WRAITH requires an LLM to act as its reasoning engine.[/cyan]")
@@ -73,27 +74,16 @@ def scan(
     orchestrator = Orchestrator(config=config, callbacks=dashboard)
     dashboard.scan_id = orchestrator.scan_id
     
-    # Persist initial scan state
-    db.save_scan(scan_id=orchestrator.scan_id, target_url=url, status="running", config=config.model_dump())
-    
     dashboard.start()
     try:
-        asyncio.run(orchestrator.run())
-        db.update_scan_status(orchestrator.scan_id, "completed", complete=True)
-    except KeyboardInterrupt:
-        dashboard.stop()
-        db.update_scan_status(orchestrator.scan_id, "aborted", complete=True)
-        console.print("\n[yellow]Scan interrupted by user.[/yellow]")
-        sys.exit(130)
-    except Exception as e:
-        dashboard.stop()
-        db.update_scan_status(orchestrator.scan_id, "failed", complete=True)
-        console.print(f"\n[red]Fatal error during scan: {e}[/red]")
-        sys.exit(1)
+        db.save_scan(scan_id=orchestrator.scan_id, target_url=url, status="running", config=config.model_dump())
+        status, code = finish_run(orchestrator, db, max_duration * 60)
     finally:
         dashboard.stop()
         
-    console.print(f"\n[green]Scan completed successfully. Run `wraith report {orchestrator.scan_id}` to view results.[/green]")
+    console.print(f"Scan {orchestrator.scan_id} ended with status {status}.")
+    if code:
+        raise typer.Exit(code)
 
 @app.command()
 def models():
@@ -132,10 +122,9 @@ def report(scan_id: str):
         report_path = reporter.generate_report(scan_id)
         console.print(f"[green]✔ Report generated successfully![/green]")
         console.print(f"Path: {report_path}")
-    except ValueError as e:
-        console.print(f"[red]Error: {e}[/red]")
-    except Exception as e:
-        console.print(f"[red]Failed to generate report: {e}[/red]")
+    except Exception:
+        console.print("[red]Report export failed. Check the scan ID and output directory.[/red]")
+        raise typer.Exit(1)
 
 if __name__ == "__main__":
     app()

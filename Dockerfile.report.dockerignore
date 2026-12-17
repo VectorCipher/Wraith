@@ -1,0 +1,8 @@
+**
+!tests/requirements-report.txt
+!agent/models/*.py
+!agent/utils/*.py
+!agent/databases/db.py
+!agent/reporters/html_reporter.py
+!agent/reporters/templates/report.html
+!agent/report_export.py

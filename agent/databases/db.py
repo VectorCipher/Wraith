@@ -6,6 +6,7 @@ This ensures findings survive terminal restarts and can be used for reporting.
 """
 
 import sqlite3
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -39,10 +40,16 @@ class DatabaseManager:
         conn.row_factory = sqlite3.Row
         return conn
 
+    @contextmanager
+    def _transaction(self):
+        # SQLite's context manager commits or rolls back but leaves the file open.
+        with closing(self._get_conn()) as conn, conn:
+            yield conn
+
     def _init_db(self):
         """Initialize database schema if it doesn't exist."""
         try:
-            with self._get_conn() as conn:
+            with self._transaction() as conn:
                 conn.executescript('''
                     CREATE TABLE IF NOT EXISTS scans (
                         scan_id TEXT PRIMARY KEY,
@@ -125,7 +132,7 @@ class DatabaseManager:
         """Save or update a scan record."""
         config_str = json.dumps(config) if config else "{}"
         
-        with self._get_conn() as conn:
+        with self._transaction() as conn:
             # Upsert
             conn.execute('''
                 INSERT INTO scans (scan_id, target_url, start_time, status, config_json)
@@ -137,7 +144,7 @@ class DatabaseManager:
             
     def update_scan_status(self, scan_id: str, status: str, complete: bool = False):
         """Update scan status and optionally set end_time."""
-        with self._get_conn() as conn:
+        with self._transaction() as conn:
             if complete:
                 conn.execute('''
                     UPDATE scans SET status = ?, end_time = ? WHERE scan_id = ?
@@ -149,7 +156,7 @@ class DatabaseManager:
 
     def get_scan(self, scan_id: str) -> Optional[dict]:
         """Retrieve a scan record."""
-        with self._get_conn() as conn:
+        with self._transaction() as conn:
             row = conn.execute('SELECT * FROM scans WHERE scan_id = ?', (scan_id,)).fetchone()
             return dict(row) if row else None
 
@@ -158,7 +165,7 @@ class DatabaseManager:
     # ===================================================================
     def save_endpoint(self, scan_id: str, endpoint: Endpoint):
         """Save a discovered endpoint."""
-        with self._get_conn() as conn:
+        with self._transaction() as conn:
             conn.execute('''
                 INSERT INTO endpoints (scan_id, method, path, data_json)
                 VALUES (?, ?, ?, ?)
@@ -166,13 +173,13 @@ class DatabaseManager:
 
     def get_endpoints(self, scan_id: str) -> List[Endpoint]:
         """Retrieve all endpoints for a scan."""
-        with self._get_conn() as conn:
+        with self._transaction() as conn:
             rows = conn.execute('SELECT data_json FROM endpoints WHERE scan_id = ?', (scan_id,)).fetchall()
             return [Endpoint.model_validate_json(row['data_json']) for row in rows]
 
     def save_vulnerability(self, scan_id: str, vuln: Vulnerability):
         """Save a confirmed vulnerability."""
-        with self._get_conn() as conn:
+        with self._transaction() as conn:
             conn.execute('''
                 INSERT INTO vulnerabilities (scan_id, severity, vuln_type, title, endpoint, data_json)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -180,6 +187,6 @@ class DatabaseManager:
 
     def get_vulnerabilities(self, scan_id: str) -> List[Vulnerability]:
         """Retrieve all vulnerabilities for a scan."""
-        with self._get_conn() as conn:
+        with self._transaction() as conn:
             rows = conn.execute('SELECT data_json FROM vulnerabilities WHERE scan_id = ? ORDER BY severity', (scan_id,)).fetchall()
             return [Vulnerability.model_validate_json(row['data_json']) for row in rows]

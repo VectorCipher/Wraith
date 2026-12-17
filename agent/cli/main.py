@@ -1,4 +1,5 @@
 import asyncio
+from cli.help_text import COMMANDS, DESCRIPTION
 from cli.outcome import finish_run
 
 import typer
@@ -11,13 +12,13 @@ from llm.model_manager import ModelManager
 
 app = typer.Typer(
     name="wraith",
-    help="WRAITH Autonomous AI Penetration Testing Agent",
+    help=DESCRIPTION,
     no_args_is_help=True,
     add_completion=False,
 )
 console = Console()
 
-@app.command()
+@app.command(help=COMMANDS["scan"])
 def scan(
     url: str = typer.Argument(..., help="Target URL to scan"),
     mode: ScanMode = typer.Option(
@@ -31,9 +32,6 @@ def scan(
         min=1, help="Agent time budget in minutes"
     ),
 ):
-    """
-    Start an autonomous penetration test against a target URL.
-    """
     if mode == ScanMode.WHITEBOX:
         raise typer.BadParameter("Whitebox source analysis is not implemented.")
     from config import settings
@@ -85,11 +83,8 @@ def scan(
     if code:
         raise typer.Exit(code)
 
-@app.command()
+@app.command(help=COMMANDS["models"])
 def models():
-    """
-    List available models and check their health.
-    """
     console.print("[cyan]Checking Ollama models...[/cyan]")
     from llm.client import LLMClient
     
@@ -107,11 +102,8 @@ def models():
             
     asyncio.run(check_models())
 
-@app.command()
+@app.command(help=COMMANDS["report"])
 def report(scan_id: str):
-    """
-    Generate a report from a previous scan.
-    """
     from databases.db import DatabaseManager
     from reporters.html_reporter import HtmlReporter
     

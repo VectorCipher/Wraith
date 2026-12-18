@@ -260,3 +260,6 @@ logs/
 # Models (large files)
 *.bin
 *.gguf
+
+## Docs 
+docs

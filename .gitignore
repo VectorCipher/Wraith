@@ -241,11 +241,6 @@ scanner/cmd/scanner/scanner
 *.exe
 *.out
 
-# Generated gRPC
-agent/scanner_client/scanner_pb2.py
-agent/scanner_client/scanner_pb2_grpc.py
-scanner/proto/*.go
-
 # Docker
 .docker/
 

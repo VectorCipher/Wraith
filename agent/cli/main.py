@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 from cli.help_text import COMMANDS, DESCRIPTION
 from cli.outcome import finish_run
 
@@ -66,7 +67,8 @@ def scan(
     )
     
     from databases.db import DatabaseManager
-    db = DatabaseManager()
+    db_path = getattr(settings, "db_full_path", None) or getattr(settings, "db_path", None)
+    db = DatabaseManager(db_path=db_path)
     
     dashboard = LiveDashboard(target_url=url, db_manager=db)
     orchestrator = Orchestrator(config=config, callbacks=dashboard)
@@ -104,13 +106,19 @@ def models():
 
 @app.command(help=COMMANDS["report"])
 def report(scan_id: str):
+    try:
+        from config import settings
+    except ImportError:
+        settings = None
     from databases.db import DatabaseManager
     from reporters.html_reporter import HtmlReporter
     
     console.print(f"[cyan]Generating report for {scan_id}...[/cyan]")
     try:
-        db = DatabaseManager()
-        reporter = HtmlReporter(db)
+        db_path = getattr(settings, "db_full_path", None) or getattr(settings, "db_path", None)
+        db = DatabaseManager(db_path=db_path)
+        report_dir = getattr(settings, "report_full_path", None) or getattr(settings, "report_output_dir", None)
+        reporter = HtmlReporter(db, Path(report_dir) if report_dir else None)
         report_path = reporter.generate_report(scan_id)
         console.print(f"[green]✔ Report generated successfully![/green]")
         console.print(f"Path: {report_path}")

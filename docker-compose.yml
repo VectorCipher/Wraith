@@ -26,7 +26,7 @@ services:
       # On native Linux, you may need to use the docker0 IP (e.g., 172.17.0.1)
       - OLLAMA_HOST=http://host.docker.internal:11434
     volumes:
-      # Persist SQLite databases and HTML reports locally
+      # Persist SQLite database, Chroma data, skills and HTML reports
       - wraith_data:/root/.wraith
     depends_on:
       - scanner

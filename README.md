@@ -21,7 +21,7 @@
 
 ## 🛠️ Prerequisites
 
-WRAITH is distributed as a set of Docker containers via the GitHub Container Registry. To run WRAITH, you will need:
+WRAITH runs as two Docker containers built locally from this repository. To run WRAITH, you will need:
 - **Docker & Docker Compose** installed on your machine.
 - **Ollama** installed and running on your host machine to serve the local AI models.
 
@@ -29,7 +29,7 @@ WRAITH is distributed as a set of Docker containers via the GitHub Container Reg
 
 ## 🚀 Quick Start
 
-The easiest way to run WRAITH is using the pre-built Docker images (`ghcr.io/vectorcipher/wraith-scanner` and `wraith-agent`).
+Docker Compose builds the scanner and agent images locally. No pre-built images are published yet.
 
 1. **Clone the repository:**
    ```bash
@@ -52,7 +52,7 @@ Running WRAITH is incredibly simple using Docker Compose.
 ### 1. Start the Go Scanner Engine
 Open a terminal in the `Wraith` directory and start the high-speed gRPC engine in the background:
 ```bash
-docker-compose up -d scanner
+docker-compose up -d --build scanner
 ```
 
 ### 2. Launch an Autonomous Scan
@@ -68,7 +68,10 @@ Once a scan completes (or is aborted), WRAITH saves all confirmed vulnerabilitie
 ```bash
 docker-compose run --rm agent report <scan_id>
 ```
-Reports and databases are automatically mapped to your host file system in the `./reports/` and `./data/` directories, so they are not lost when the container stops.
+The scan database and generated HTML reports are stored in the `wraith_data` Docker named volume mounted at `/root/.wraith` inside the agent container, so they persist across container runs. To also write a report to a host directory, mount it and override the output directory:
+```bash
+docker-compose run --rm -v "${PWD}/reports:/reports" -e REPORT_OUTPUT_DIR=/reports agent report <scan_id>
+```
 
 ---
 

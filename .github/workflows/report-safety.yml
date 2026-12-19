@@ -50,3 +50,68 @@ jobs:
           file="$RUNNER_TEMP/report-output/wraith_report_demo.html"
           grep -q 'Incomplete assessment' "$file"
           if grep -q CANARY "$file"; then exit 1; fi
+  agent-runtime-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install full agent dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r agent/requirements.txt
+          python -m pip check
+      - name: Run all offline Python tests
+        env:
+          PYTHONPATH: agent
+          PYTHONUTF8: "1"
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+  scanner-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: scanner/go.mod
+          cache-dependency-path: scanner/go.sum
+      - name: Install Python client dependencies for the health check
+        run: python -m pip install grpcio==1.66.1 protobuf==5.28.0 pydantic==2.9.2 pydantic-settings==2.5.2 pyyaml==6.0.2 rich==13.8.1
+      - name: Build scanner
+        run: cd scanner && go build -o "$RUNNER_TEMP/wraith-scanner" ./cmd/scanner/main.go
+      - name: Start scanner and verify gRPC health
+        env:
+          PYTHONPATH: agent
+          PYTHONUTF8: "1"
+        run: |
+          "$RUNNER_TEMP/wraith-scanner" -port 9090 > "$RUNNER_TEMP/scanner.log" 2>&1 &
+          scanner_pid=$!
+          trap 'kill "$scanner_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import asyncio
+          from scanner_client.client import ScannerClient
+
+          async def main():
+              client = ScannerClient("127.0.0.1", 9090)
+              await client.connect()
+              try:
+                  for _ in range(50):
+                      if await client.health_check(timeout=1.0):
+                          print("scanner health check passed")
+                          return
+                      await asyncio.sleep(0.2)
+                  raise SystemExit("scanner health check failed")
+              finally:
+                  await client.close()
+
+          asyncio.run(main())
+          PY

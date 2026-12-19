@@ -182,6 +182,41 @@ class AgentRuntimeRegressions(unittest.TestCase):
         mutation_request = mutation._scanner.execute_attack.await_args.args[0]
         self.assertEqual(mutation_request.timeout_seconds, 11)
 
+    def test_attack_plan_formats_endpoint_entries(self):
+        from core.orchestrator import Orchestrator, ScanCallbacks
+        from llm.prompt_engine import PromptEngine
+        from models.scan import ScanConfig
+        from models.target import Endpoint, TechStack
+
+        orch = Orchestrator.__new__(Orchestrator)
+        orch._config = ScanConfig(target_url="http://example.invalid")
+        orch._callbacks = ScanCallbacks()
+        orch._task_tree = Mock()
+        orch._task_tree.add_task.return_value = "task-1"
+        orch._prompt_engine = PromptEngine()
+        orch._memory = Mock()
+        orch._memory.target = SimpleNamespace(url="http://example.invalid")
+        orch._memory.tech_stack = TechStack()
+        orch._memory.endpoint_count = 1
+        orch._memory.working = SimpleNamespace(
+            build_skill_context=lambda: "", episodic_context="",
+        )
+        orch._memory.get_untested_endpoints.return_value = [
+            SimpleNamespace(endpoint=Endpoint(path="/login", method="POST")),
+        ]
+
+        async def stream():
+            yield "plan"
+
+        orch._llm = Mock()
+        orch._llm.generate_stream.return_value = stream()
+
+        asyncio.run(orch._analysis_plan_attacks("analysis"))
+
+        prompt = orch._llm.generate_stream.call_args.kwargs["prompt"]
+        self.assertIn("- `POST /login`", prompt)
+        orch._task_tree.complete_task.assert_called()
+
     def test_memory_logger_and_skills_close_connections(self):
         from databases.db import DatabaseManager
         from memory.episodic import EpisodicMemory

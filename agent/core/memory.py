@@ -121,6 +121,7 @@ class EndpointEntry(BaseModel):
     baseline_status_code: int | None = None
     baseline_content_length: int | None = None
     baseline_response_time_ms: float | None = None
+    baseline_body: str | None = None
     notes: list[str] = []
     discovered_at: datetime = Field(default_factory=datetime.now)
     discovered_by: str = ""  # "crawl", "source_code", "manual", "ai_inference"
@@ -447,6 +448,7 @@ class ScanMemory:
         status_code: int,
         content_length: int,
         response_time_ms: float,
+        response_body: str | None = None,
     ) -> None:
         """Record baseline response data for an endpoint."""
         entry = self.get_endpoint(method, path)
@@ -455,6 +457,7 @@ class ScanMemory:
             entry.baseline_status_code = status_code
             entry.baseline_content_length = content_length
             entry.baseline_response_time_ms = response_time_ms
+            entry.baseline_body = response_body
             logger.debug(
                 f"Baseline captured: {method} {path} → "
                 f"{status_code}, {content_length}B, {response_time_ms:.0f}ms"

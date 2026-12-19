@@ -153,12 +153,12 @@ class Orchestrator:
         self._task_tree = TaskTree(scan_id=self._scan_id, target_url=config.target_url)
 
         # v2: Database and Memory Manager (replaces raw ScanMemory)
-        self._db = DatabaseManager(db_path=settings.db_path)
+        self._db = DatabaseManager(db_path=str(settings.db_full_path))
         self._memory = MemoryManager(
             db_manager=self._db,
             scan_id=self._scan_id,
             config=config,
-            chroma_path=settings.chroma_path,
+            chroma_path=str(settings.chroma_full_path),
         )
 
         # Scan state
@@ -565,6 +565,7 @@ class Orchestrator:
                 baseline = await self._scanner.send_baseline(
                     url=f"{self._config.target_url}{ep.path}",
                     method=ep.method,
+                    timeout_seconds=settings.request_timeout,
                 )
                 if not baseline.get("error"):
                     self._memory.mark_endpoint_baseline(
@@ -573,6 +574,7 @@ class Orchestrator:
                         status_code=baseline["status_code"],
                         content_length=baseline["content_length"],
                         response_time_ms=baseline["response_time_ms"],
+                        response_body=baseline.get("body", ""),
                     )
                     captured += 1
             except ScannerConnectionError:
@@ -733,11 +735,11 @@ class Orchestrator:
                 payloads=payloads,
                 injection_point=self._get_injection_point(ep, attack_type),
                 parameter_name=self._get_target_param(ep),
-                timeout_seconds=self._config.rate_limit,
+                timeout_seconds=settings.request_timeout,
             )
 
             if entry.is_baseline_captured:
-                request.baseline_response = str(entry.baseline_content_length)
+                request.baseline_response = entry.baseline_body
 
             result = await self._scanner.execute_attack(request)
 
@@ -898,7 +900,7 @@ class Orchestrator:
                     payloads=mutation_payloads,
                     injection_point=self._get_injection_point(ep, attack_type),
                     parameter_name=self._get_target_param(ep),
-                    timeout_seconds=self._config.rate_limit,
+                    timeout_seconds=settings.request_timeout,
                 )
 
                 mutation_result = await self._scanner.execute_attack(mutation_request)
@@ -1173,14 +1175,14 @@ class Orchestrator:
             from skills.indexer import SkillIndexer
 
             indexer = SkillIndexer(
-                skills_dir=settings.skills_path,
+                skills_dir=str(settings.skills_full_path),
                 longterm_memory=self._memory.longterm,
                 db_manager=self._db,
             )
             writer = SkillWriter(
                 llm_client=self._llm,
                 indexer=indexer,
-                skills_dir=settings.skills_path,
+                skills_dir=str(settings.skills_full_path),
             )
 
             scan_log = self._memory.export_for_report()

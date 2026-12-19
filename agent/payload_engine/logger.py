@@ -134,7 +134,7 @@ class PayloadLogger:
     def log_result(self, result: PayloadResult) -> None:
         """Log a payload result to the database."""
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 conn.execute(
                     """
                     INSERT INTO payload_results
@@ -215,7 +215,7 @@ class PayloadLogger:
         params.append(limit)
 
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 rows = conn.execute(
                     f"""
                     SELECT payload_raw, attack_class, response_code,
@@ -241,7 +241,7 @@ class PayloadLogger:
         type results in a successful bypass.
         """
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 row = conn.execute(
                     """
                     SELECT
@@ -262,7 +262,7 @@ class PayloadLogger:
     def get_waf_stats(self) -> dict[str, int]:
         """Get a count of encounters per WAF product."""
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 rows = conn.execute(
                     """
                     SELECT waf_signature, COUNT(*) as cnt
@@ -279,7 +279,7 @@ class PayloadLogger:
     def get_mutation_stats(self) -> list[dict[str, Any]]:
         """Get success/failure stats for each mutation type."""
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 rows = conn.execute(
                     """
                     SELECT

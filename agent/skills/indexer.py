@@ -299,7 +299,7 @@ class SkillIndexer:
         # Index into SQLite
         try:
             db_record = doc.to_db_record()
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO skills
@@ -348,7 +348,7 @@ class SkillIndexer:
         # Index into SQLite
         try:
             db_record = doc.to_db_record()
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO skills

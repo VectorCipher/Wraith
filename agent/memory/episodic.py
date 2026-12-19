@@ -147,7 +147,7 @@ class EpisodicMemory:
         endpoints_json = json.dumps(endpoints or [])
 
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 cursor = conn.execute(
                     """
                     INSERT INTO episodes (target_host, scan_id, tech_stack, endpoints, summary)
@@ -198,7 +198,7 @@ class EpisodicMemory:
             List of EpisodeRecord objects.
         """
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 rows = conn.execute(
                     """
                     SELECT id, target_host, scan_id, tech_stack, endpoints, summary, created_at
@@ -244,7 +244,7 @@ class EpisodicMemory:
     def get_episode_by_scan_id(self, scan_id: str) -> EpisodeRecord | None:
         """Retrieve a specific episode by scan ID."""
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 row = conn.execute(
                     "SELECT * FROM episodes WHERE scan_id = ?",
                     (scan_id,),
@@ -280,7 +280,7 @@ class EpisodicMemory:
     def has_prior_scans(self, target_host: str) -> bool:
         """Check if any prior scans exist for a target."""
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 row = conn.execute(
                     "SELECT COUNT(*) as cnt FROM episodes WHERE target_host = ?",
                     (target_host,),
@@ -292,7 +292,7 @@ class EpisodicMemory:
     def get_all_targets(self) -> list[str]:
         """Get a list of all unique target hosts with episodic memory."""
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 rows = conn.execute(
                     "SELECT DISTINCT target_host FROM episodes ORDER BY target_host"
                 ).fetchall()

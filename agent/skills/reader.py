@@ -132,7 +132,7 @@ class SkillReader:
             SkillDocument if found, None otherwise.
         """
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 row = conn.execute(
                     "SELECT * FROM skills WHERE skill_id = ?",
                     (skill_id,),
@@ -194,7 +194,7 @@ class SkillReader:
             List of skill record dicts.
         """
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 if attack_class:
                     rows = conn.execute(
                         """
@@ -224,7 +224,7 @@ class SkillReader:
     def count(self) -> int:
         """Return the total number of indexed skills."""
         try:
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 row = conn.execute("SELECT COUNT(*) as cnt FROM skills").fetchone()
             return row["cnt"] or 0
         except Exception:
@@ -254,7 +254,7 @@ class SkillReader:
             params = [f"%{tag}%" for tag in tags]
             params.append(limit)
 
-            with self._db._get_conn() as conn:
+            with self._db._transaction() as conn:
                 rows = conn.execute(
                     f"""
                     SELECT * FROM skills

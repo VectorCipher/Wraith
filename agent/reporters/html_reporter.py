@@ -27,8 +27,13 @@ class HtmlReporter:
         self.env = Environment(loader=FileSystemLoader(str(template_dir)), autoescape=True)
         
         # Ensure reports directory exists
-        home = Path.home()
-        self.reports_dir = reports_dir or home / ".wraith" / "reports"
+        if reports_dir is None:
+            self.reports_dir = Path.home() / ".wraith" / "reports"
+        else:
+            path = Path(reports_dir)
+            if path.parts and path.parts[0] == "~":
+                path = Path.home().joinpath(*path.parts[1:])
+            self.reports_dir = path
         self.reports_dir.mkdir(parents=True, exist_ok=True)
 
     def generate_report(self, scan_id: str) -> str:

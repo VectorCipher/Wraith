@@ -25,13 +25,16 @@ class DatabaseManager:
     def __init__(self, db_path: Optional[str] = None):
         # Default to ~/.wraith/wraith.db if not provided
         if not db_path:
-            home = Path.home()
-            wraith_dir = home / ".wraith"
-            wraith_dir.mkdir(parents=True, exist_ok=True)
-            self.db_path = str(wraith_dir / "wraith.db")
+            path = Path.home() / ".wraith" / "wraith.db"
         else:
-            self.db_path = db_path
-            
+            path = Path(db_path)
+            if path.parts and path.parts[0] == "~":
+                path = Path.home().joinpath(*path.parts[1:])
+            else:
+                path = path.expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.db_path = str(path)
+
         self._init_db()
 
     def _get_conn(self) -> sqlite3.Connection:

@@ -113,11 +113,11 @@ class WraithSettings(BaseSettings):
     # Storage
     # -------------------------------------------------------------------
     db_path: str = Field(
-        default="./data/wraith.db",
+        default_factory=lambda: str(Path.home() / ".wraith" / "wraith.db"),
         description="Path to the SQLite database file",
     )
     report_output_dir: str = Field(
-        default="./reports",
+        default_factory=lambda: str(Path.home() / ".wraith" / "reports"),
         description="Directory where generated reports are saved",
     )
 
@@ -125,11 +125,11 @@ class WraithSettings(BaseSettings):
     # v2: Memory System
     # -------------------------------------------------------------------
     chroma_path: str = Field(
-        default="./data/chroma",
+        default_factory=lambda: str(Path.home() / ".wraith" / "chroma"),
         description="Directory where ChromaDB persists vector data",
     )
     skills_path: str = Field(
-        default="./data/skills",
+        default_factory=lambda: str(Path.home() / ".wraith" / "skills"),
         description="Directory where skill Markdown files are stored",
     )
     max_skill_retrieval: int = Field(
@@ -215,27 +215,35 @@ class WraithSettings(BaseSettings):
     @field_validator("db_path")
     @classmethod
     def validate_db_path(cls, v: str) -> str:
-        """Ensure the parent directory for the database can exist."""
+        """Expand and validate the SQLite database path."""
         v = v.strip()
-        parent = Path(v).parent
 
-        # We don't require the dir to exist yet — we'll create it.
-        # But the path shouldn't be empty or obviously wrong.
         if not v:
             raise ValueError("db_path cannot be empty")
 
-        return v
+        return str(Path(v).expanduser())
 
     @field_validator("report_output_dir")
     @classmethod
     def validate_report_output_dir(cls, v: str) -> str:
-        """Basic validation on report output directory."""
+        """Expand and validate the report output directory."""
         v = v.strip()
 
         if not v:
             raise ValueError("report_output_dir cannot be empty")
 
-        return v
+        return str(Path(v).expanduser())
+
+    @field_validator("chroma_path", "skills_path")
+    @classmethod
+    def validate_storage_path(cls, v: str) -> str:
+        """Expand and validate a persistent storage path."""
+        v = v.strip()
+
+        if not v:
+            raise ValueError("storage path cannot be empty")
+
+        return str(Path(v).expanduser())
 
     # ===================================================================
     # COMPUTED PROPERTIES
@@ -261,25 +269,30 @@ class WraithSettings(BaseSettings):
         """
         return f"{self.ollama_host}/api"
 
+    def _storage_path(self, field: str, default_name: str) -> Path:
+        if field in self.model_fields_set:
+            return Path(getattr(self, field)).resolve()
+        return (Path.home() / ".wraith" / default_name).resolve()
+
     @property
     def db_full_path(self) -> Path:
-        """
-        Resolved absolute path to the SQLite database file.
-
-        Returns:
-            Path object for the database file.
-        """
-        return Path(self.db_path).resolve()
+        """Resolved absolute path to the SQLite database file."""
+        return self._storage_path("db_path", "wraith.db")
 
     @property
     def report_full_path(self) -> Path:
-        """
-        Resolved absolute path to the report output directory.
+        """Resolved absolute path to the report output directory."""
+        return self._storage_path("report_output_dir", "reports")
 
-        Returns:
-            Path object for the report directory.
-        """
-        return Path(self.report_output_dir).resolve()
+    @property
+    def chroma_full_path(self) -> Path:
+        """Resolved absolute path to the ChromaDB directory."""
+        return self._storage_path("chroma_path", "chroma")
+
+    @property
+    def skills_full_path(self) -> Path:
+        """Resolved absolute path to the skills directory."""
+        return self._storage_path("skills_path", "skills")
 
     # ===================================================================
     # UTILITY METHODS
@@ -291,10 +304,10 @@ class WraithSettings(BaseSettings):
         Called once at application startup.
 
         Creates:
-            - Database parent directory (e.g. ./data/)
-            - Report output directory (e.g. ./reports/)
-            - ChromaDB persistence directory (e.g. ./data/chroma/)
-            - Skills storage directory (e.g. ./data/skills/)
+            - Database parent directory (default: ~/.wraith/)
+            - Report output directory (default: ~/.wraith/reports/)
+            - ChromaDB persistence directory (default: ~/.wraith/chroma/)
+            - Skills storage directory (default: ~/.wraith/skills/)
         """
         db_dir = self.db_full_path.parent
         report_dir = self.report_full_path
@@ -306,11 +319,11 @@ class WraithSettings(BaseSettings):
         logger.debug(f"Ensured report directory: {report_dir}")
 
         # v2: Memory system directories
-        chroma_dir = Path(self.chroma_path).resolve()
+        chroma_dir = self.chroma_full_path
         chroma_dir.mkdir(parents=True, exist_ok=True)
         logger.debug(f"Ensured ChromaDB directory: {chroma_dir}")
 
-        skills_dir = Path(self.skills_path).resolve()
+        skills_dir = self.skills_full_path
         skills_dir.mkdir(parents=True, exist_ok=True)
         logger.debug(f"Ensured skills directory: {skills_dir}")
 

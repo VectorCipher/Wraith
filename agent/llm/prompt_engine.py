@@ -23,7 +23,7 @@ Responsibilities:
 from typing import Any
 
 from config import settings, get_model_config
-from models.target import Target, Endpoint
+from models.target import Target, Endpoint, TechStack
 from models.vulnerability import Vulnerability, Severity
 from models.scan import ScanConfig, ScanMode
 from utils.logger import get_logger
@@ -805,6 +805,27 @@ class PromptEngine:
     # ===================================================================
     # INTERNAL: Format Target Context Block
     # ===================================================================
+    def _format_tech_stack(self, ts: TechStack | None) -> str:
+        """Format the detected technology stack as a compact description."""
+        if not ts:
+            return "Not detected"
+        parts = [
+            f"{label}={value}"
+            for label, value in (
+                ("language", ts.language),
+                ("framework", ts.framework),
+                ("database", ts.database),
+                ("web_server", ts.web_server),
+                ("template_engine", ts.template_engine),
+            )
+            if value
+        ]
+        if ts.auth_mechanism and ts.auth_mechanism.value != "unknown":
+            parts.append(f"auth={ts.auth_mechanism.value}")
+        if ts.other:
+            parts.append(f"other={', '.join(ts.other)}")
+        return ", ".join(parts) or "Not detected"
+
     def _format_target_context(self, target: Target) -> str:
         """
         Format target information into a prompt context block.

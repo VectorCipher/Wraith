@@ -47,10 +47,14 @@ class WraithSettings(BaseSettings):
         description="URL of the Ollama inference server",
     )
     ollama_timeout: int = Field(
-        default=120,
+        default=600,
         description="Timeout in seconds for LLM requests",
         ge=10,
         le=600,
+    )
+    ollama_think: bool = Field(
+        default=False,
+        description="Enable thinking/reasoning output for Ollama thinking models",
     )
 
     # -------------------------------------------------------------------
@@ -61,7 +65,7 @@ class WraithSettings(BaseSettings):
     # without editing YAML.
     # -------------------------------------------------------------------
     model: str = Field(
-        default="qwen3.5:9b",
+        default="qwen3.5:4b",
         description="Ollama model name used for all AI tasks (reasoning + coding)",
     )
     llm_provider: str = Field(

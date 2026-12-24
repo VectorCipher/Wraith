@@ -237,7 +237,7 @@ class LongTermMemory:
         """
         self._ensure_initialized()
 
-        if not query or not query.strip():
+        if not query or not query.strip() or self._collection.count() == 0:
             return []
 
         try:

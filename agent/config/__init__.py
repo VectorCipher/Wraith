@@ -141,8 +141,10 @@ def get_model_config(role: str) -> dict:
             details=f"Available roles: {available}",
         )
 
+    config = dict(models[role])
+    config["model_name"] = settings.model or config.get("model_name", "")
     logger.debug(f"Retrieved model config for role: {role}")
-    return models[role]
+    return config
 
 
 # ---------------------------------------------------------------------------

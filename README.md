@@ -4,7 +4,7 @@
 
 # WRAITH: Autonomous AI Penetration Testing Agent
 
-**WRAITH** is a fully local, autonomous AI-powered penetration testing agent. It leverages the reasoning capabilities of local Large Language Models (like `qwen3.5:9b` or `llama3`) to autonomously discover, plan, and execute sophisticated attacks against web targets, using a high-speed Go-based engine.
+**WRAITH** is a fully local, autonomous AI-powered penetration testing agent. It leverages the reasoning capabilities of local Large Language Models (like `qwen3.5:4b` or `llama3`) to autonomously discover, plan, and execute sophisticated attacks against web targets, using a high-speed Go-based engine.
 
 ---
 
@@ -40,7 +40,7 @@ Docker Compose builds the scanner and agent images locally. No pre-built images 
 2. **Pull the AI Model:**
    Ensure Ollama is running (`ollama serve`) on your host machine, then pull the default model:
    ```bash
-   ollama pull qwen3.5:9b
+   ollama pull qwen3.5:4b
    ```
 
 ---

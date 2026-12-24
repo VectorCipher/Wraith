@@ -50,6 +50,9 @@ class AgentRuntimeRegressions(unittest.TestCase):
                 Path, "home", return_value=first_home
             ):
                 settings = WraithSettings(_env_file=None)
+                self.assertEqual(settings.ollama_timeout, 600)
+                self.assertFalse(settings.ollama_think)
+                self.assertEqual(settings.model, "qwen3.5:4b")
                 self.assertEqual(Path(settings.db_path), first_home / ".wraith" / "wraith.db")
                 self.assertEqual(settings.report_full_path, first_home / ".wraith" / "reports")
                 self.assertEqual(settings.chroma_full_path, first_home / ".wraith" / "chroma")
@@ -162,6 +165,7 @@ class AgentRuntimeRegressions(unittest.TestCase):
         self.assertIsInstance(request, AttackRequest)
         self.assertEqual(request.timeout_seconds, 7)
         self.assertEqual(request.baseline_response, "<html>login page</html>")
+        self.assertEqual(initial._llm.generate.await_args.kwargs["max_tokens"], 320)
 
         mutation = make_orchestrator()
         blocked = AttackResult(
@@ -181,6 +185,26 @@ class AgentRuntimeRegressions(unittest.TestCase):
             asyncio.run(mutation._try_mutations(entry, "sqli", ["'"], blocked, "exploitation"))
         mutation_request = mutation._scanner.execute_attack.await_args.args[0]
         self.assertEqual(mutation_request.timeout_seconds, 11)
+
+    def test_payload_prompt_is_concise_and_parseable(self):
+        from core.orchestrator import Orchestrator
+        from llm.prompt_engine import PromptEngine
+        from models.target import Endpoint, Parameter, Target
+
+        prompt = PromptEngine().build_payload_prompt(
+            "xss", Target(url="http://example.invalid"),
+            Endpoint(path="/search", method="GET", parameters=[
+                Parameter(name="q", location="query"),
+            ]), "q",
+        )
+        self.assertIn("authorized security test", prompt)
+        self.assertIn("ONLY a numbered list", prompt)
+
+        response = "```text\n1. `<script>alert(1)</script>`\n2. `' OR '1'='1`\n```"
+        payloads = Orchestrator._parse_payloads(None, response)
+        self.assertEqual(payloads, [
+            "<script>alert(1)</script>", "' OR '1'='1",
+        ])
 
     def test_attack_plan_formats_endpoint_entries(self):
         from core.orchestrator import Orchestrator, ScanCallbacks
@@ -216,6 +240,86 @@ class AgentRuntimeRegressions(unittest.TestCase):
         prompt = orch._llm.generate_stream.call_args.kwargs["prompt"]
         self.assertIn("- `POST /login`", prompt)
         orch._task_tree.complete_task.assert_called()
+
+    def test_empty_longterm_search_skips_query(self):
+        from memory.longterm import LongTermMemory
+
+        ltm = LongTermMemory.__new__(LongTermMemory)
+        ltm._initialized = True
+        ltm._client = Mock()
+        ltm._collection = Mock()
+        ltm._collection.count.return_value = 0
+
+        self.assertEqual(ltm.search("sqli"), [])
+        ltm._collection.query.assert_not_called()
+
+    def test_generate_stream_yields_thinking_and_native_thinking(self):
+        from config import settings
+        from llm.client import LLMClient
+
+        async def chunks():
+            yield {"thinking": "reasoning", "response": ""}
+            yield {"thinking": "", "response": "answer"}
+
+        client = LLMClient(host="http://example.invalid", timeout=5)
+        client._client = Mock()
+        client._client.show = AsyncMock(
+            return_value={"capabilities": ["completion", "thinking"]}
+        )
+        client._client._request_stream = AsyncMock(return_value=chunks())
+
+        async def collect():
+            return [chunk async for chunk in client.generate_stream("reasoning", "hi")]
+
+        with patch.object(settings, "llm_provider", "ollama"), patch.object(
+            settings, "ollama_think", False
+        ):
+            self.assertEqual(asyncio.run(collect()), ["reasoning", "answer"])
+
+        request = client._client._request_stream.await_args
+        self.assertEqual(request.args, ("POST", "/api/generate"))
+        self.assertIs(request.kwargs["json"]["think"], False)
+        self.assertEqual(request.kwargs["json"]["model"], settings.model)
+        self.assertTrue(request.kwargs["stream"])
+
+        parsed = client._parse_generate_response(
+            {"response": "done", "thinking": "why", "model": "m"}, "reasoning", 1.0
+        )
+        self.assertEqual(parsed.content, "done")
+        self.assertEqual(parsed.thinking, "why")
+
+    def test_model_env_override_applies_to_roles(self):
+        from config import get_model_config, settings
+
+        with patch.object(settings, "model", "custom:1b"):
+            self.assertEqual(get_model_config("reasoning")["model_name"], "custom:1b")
+            self.assertEqual(get_model_config("coding")["model_name"], "custom:1b")
+
+    def test_roles_share_context_to_avoid_model_reload(self):
+        from config import get_model_config
+
+        reasoning = get_model_config("reasoning")["ollama_options"]
+        coding = get_model_config("coding")["ollama_options"]
+        self.assertEqual(reasoning["num_ctx"], coding["num_ctx"])
+        self.assertLessEqual(reasoning["num_predict"], 1024)
+        self.assertLessEqual(coding["num_predict"], 1024)
+
+    def test_non_thinking_model_omits_think(self):
+        from config import settings
+        from llm.client import LLMClient
+
+        client = LLMClient(host="http://example.invalid", timeout=5)
+        client._client = Mock()
+        client._client.show = AsyncMock(return_value={"capabilities": ["completion"]})
+        client._client.generate = AsyncMock(return_value={"response": "done", "model": "m"})
+
+        with patch.object(settings, "llm_provider", "ollama"), patch.object(
+            settings, "ollama_think", False
+        ):
+            result = asyncio.run(client.generate("reasoning", "hi"))
+
+        self.assertEqual(result.content, "done")
+        self.assertNotIn("think", client._client.generate.await_args.kwargs)
 
     def test_memory_logger_and_skills_close_connections(self):
         from databases.db import DatabaseManager

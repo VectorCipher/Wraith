@@ -109,10 +109,90 @@ class LLMClient:
         # Usage tracking
         self._total_requests: int = 0
         self._total_tokens_used: int = 0
+        self._thinking_supported: dict[str, bool] = {}
 
         logger.info(
             f"LLM client initialized — "
             f"Host: {self._host}, Timeout: {self._timeout}s"
+        )
+
+    # ===================================================================
+    # INTERNAL: Ollama Requests (top-level `think` flag)
+    # ===================================================================
+
+    async def _ollama_think(self, model_name: str) -> bool | None:
+        """Return top-level `think` value, or None if the model lacks thinking."""
+        if model_name not in self._thinking_supported:
+            try:
+                info = await self._client.show(model_name)
+                capabilities = self._safe_get(info, "capabilities", []) or []
+                self._thinking_supported[model_name] = "thinking" in capabilities
+            except Exception:
+                self._thinking_supported[model_name] = False
+        return settings.ollama_think if self._thinking_supported[model_name] else None
+
+    async def _ollama_generate(
+        self,
+        model_name: str,
+        prompt: str,
+        system: str,
+        options: dict,
+        context: list[int] | None,
+        raw: bool,
+        stream: bool,
+    ):
+        think = await self._ollama_think(model_name)
+        if think is None:
+            return await self._client.generate(
+                model=model_name,
+                prompt=prompt,
+                system=system,
+                options=options,
+                context=context,
+                raw=raw,
+                stream=stream,
+            )
+        payload = {
+            "model": model_name,
+            "prompt": prompt,
+            "system": system,
+            "options": options,
+            "stream": stream,
+            "raw": raw,
+            "think": think,
+        }
+        if context is not None:
+            payload["context"] = context
+        # ollama-python 0.3.3 has no `think` argument; use its raw transport.
+        return await self._client._request_stream(
+            "POST", "/api/generate", json=payload, stream=stream
+        )
+
+    async def _ollama_chat(
+        self,
+        model_name: str,
+        messages: list[dict[str, str]],
+        options: dict,
+        stream: bool,
+    ):
+        think = await self._ollama_think(model_name)
+        if think is None:
+            return await self._client.chat(
+                model=model_name,
+                messages=messages,
+                options=options,
+                stream=stream,
+            )
+        payload = {
+            "model": model_name,
+            "messages": messages,
+            "options": options,
+            "stream": stream,
+            "think": think,
+        }
+        # ollama-python 0.3.3 has no `think` argument; use its raw transport.
+        return await self._client._request_stream(
+            "POST", "/api/chat", json=payload, stream=stream
         )
 
     # ===================================================================
@@ -145,7 +225,7 @@ class LLMClient:
             )
             
         model_config = self._get_model_config(role)
-        model_name = settings.model if settings.llm_provider == "openrouter" and settings.model else model_config["model_name"]
+        model_name = model_config["model_name"]
 
         options = self._build_options(model_config, temperature, max_tokens)
         effective_system = system_prompt or model_config.get("system_prompt", "")
@@ -158,13 +238,14 @@ class LLMClient:
         start_time = time.monotonic()
 
         try:
-            raw_response = await self._client.generate(
-                model=model_name,
+            raw_response = await self._ollama_generate(
+                model_name=model_name,
                 prompt=prompt,
                 system=effective_system,
                 options=options,
                 context=context,
                 raw=raw,
+                stream=False,
             )
         except Exception as e:
             self._handle_error(e, model_name)
@@ -193,7 +274,7 @@ class LLMClient:
         Routes to Ollama or OpenRouter based on settings.llm_provider.
         """
         model_config = self._get_model_config(role)
-        model_name = settings.model if settings.llm_provider == "openrouter" and settings.model else model_config["model_name"]
+        model_name = model_config["model_name"]
 
         options = self._build_options(model_config, temperature, max_tokens)
         effective_system = system_prompt or model_config.get("system_prompt", "")
@@ -216,10 +297,11 @@ class LLMClient:
                     options=options,
                 )
             else:
-                raw_response = await self._client.chat(
-                    model=model_name,
+                raw_response = await self._ollama_chat(
+                    model_name=model_name,
                     messages=full_messages,
                     options=options,
+                    stream=False,
                 )
         except Exception as e:
             self._handle_error(e, model_name)
@@ -401,7 +483,7 @@ class LLMClient:
             return
 
         model_config = self._get_model_config(role)
-        model_name = settings.model if settings.llm_provider == "openrouter" and settings.model else model_config["model_name"]
+        model_name = model_config["model_name"]
 
         options = self._build_options(model_config, temperature, max_tokens)
         effective_system = system_prompt or model_config.get("system_prompt", "")
@@ -412,15 +494,22 @@ class LLMClient:
         )
 
         try:
-            stream = await self._client.generate(
-                model=model_name,
+            stream = await self._ollama_generate(
+                model_name=model_name,
                 prompt=prompt,
                 system=effective_system,
                 options=options,
+                context=None,
+                raw=False,
                 stream=True,
             )
 
             async for chunk in stream:
+                # Thinking models (e.g. qwen3.5) stream reasoning in a
+                # separate field before any final answer tokens.
+                thinking = self._safe_get(chunk, "thinking", "")
+                if thinking:
+                    yield thinking
                 token = self._safe_get(chunk, "response", "")
                 if token:
                     yield token
@@ -444,7 +533,7 @@ class LLMClient:
 
         """
         model_config = self._get_model_config(role)
-        model_name = settings.model if settings.llm_provider == "openrouter" and settings.model else model_config["model_name"]
+        model_name = model_config["model_name"]
 
         options = self._build_options(model_config, temperature, max_tokens)
         effective_system = system_prompt or model_config.get("system_prompt", "")
@@ -465,8 +554,8 @@ class LLMClient:
                 async for token in stream:
                     yield token
             else:
-                stream = await self._client.chat(
-                    model=model_name,
+                stream = await self._ollama_chat(
+                    model_name=model_name,
                     messages=full_messages,
                     options=options,
                     stream=True,
@@ -474,9 +563,13 @@ class LLMClient:
                 async for chunk in stream:
                     message = self._safe_get(chunk, "message", {})
                     if isinstance(message, dict):
+                        thinking = message.get("thinking", "")
                         token = message.get("content", "")
                     else:
+                        thinking = getattr(message, "thinking", "")
                         token = getattr(message, "content", "")
+                    if thinking:
+                        yield thinking
                     if token:
                         yield token
 
@@ -794,6 +887,9 @@ class LLMClient:
 
         # Extract thinking blocks and clean content
         thinking, content = self._extract_thinking(raw_text)
+        native_thinking = str(self._safe_get(raw_response, "thinking", "") or "").strip()
+        if native_thinking:
+            thinking = f"{thinking}\n\n{native_thinking}" if thinking else native_thinking
 
         # Extract token counts from Ollama's response
         prompt_tokens = self._safe_get(raw_response, "prompt_eval_count", 0)
@@ -845,11 +941,15 @@ class LLMClient:
 
         if isinstance(message, dict):
             raw_text = message.get("content", "")
+            native_thinking = str(message.get("thinking", "") or "").strip()
         else:
             raw_text = getattr(message, "content", "")
+            native_thinking = str(getattr(message, "thinking", "") or "").strip()
 
         # Extract thinking blocks and clean content
         thinking, content = self._extract_thinking(raw_text)
+        if native_thinking:
+            thinking = f"{thinking}\n\n{native_thinking}" if thinking else native_thinking
 
         # Extract token counts
         prompt_tokens = self._safe_get(raw_response, "prompt_eval_count", 0)

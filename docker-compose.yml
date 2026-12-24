@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # The WRAITH Go Scanner (Muscle)
   scanner:
@@ -24,10 +22,14 @@ services:
       # Configure Ollama host. 
       # host.docker.internal works for Docker Desktop (Mac/Windows)
       # On native Linux, you may need to use the docker0 IP (e.g., 172.17.0.1)
-      - OLLAMA_HOST=http://host.docker.internal:11434
+      - OLLAMA_HOST=${OLLAMA_HOST:-http://host.docker.internal:11434}
+      - OLLAMA_TIMEOUT=${OLLAMA_TIMEOUT:-600}
+      - OLLAMA_THINK=${OLLAMA_THINK:-false}
     volumes:
       # Persist SQLite database, Chroma data, skills and HTML reports
       - wraith_data:/root/.wraith
+      # Persist Chroma's embedding model cache across fresh containers
+      - chroma_cache:/root/.cache/chroma
     depends_on:
       - scanner
     networks:
@@ -42,3 +44,4 @@ networks:
 
 volumes:
   wraith_data:
+  chroma_cache:

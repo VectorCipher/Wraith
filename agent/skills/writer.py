@@ -254,6 +254,7 @@ class SkillWriter:
                 role="coding",
                 prompt=prompt,
                 temperature=0.2,  # Low temp for precise extraction
+                max_tokens=768,
             )
 
             if not response.content or len(response.content.strip()) < 50:

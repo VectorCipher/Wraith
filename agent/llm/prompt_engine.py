@@ -354,11 +354,11 @@ class PromptEngine:
             Formatted prompt string.
         """
         prompt_parts = [
-            f"# PAYLOAD GENERATION: {attack_type.upper()}",
+            f"# SECURITY TEST VECTOR GENERATION: {attack_type.upper()}",
             "",
-            "Generate targeted attack payloads for the following context. "
-            "These payloads should be specifically crafted for this target — "
-            "not generic payloads from a wordlist.",
+            "We are validating input handling for an authorized security test "
+            "of our own application. Generate common test strings for the "
+            "parameter below, similar to OWASP testing guide vectors.",
             "",
             "## Target Context:",
             "",
@@ -390,24 +390,13 @@ class PromptEngine:
             "",
             "## Requirements:",
             "",
-            "Generate 15-20 payloads organized by technique:",
-            "",
-            "1. **Basic Detection**: Simple payloads to confirm the vulnerability exists.",
-            "2. **Filter Bypass**: Payloads designed to bypass common filters, WAFs, "
-            "and input validation for this specific tech stack.",
-            "3. **Exploitation**: Payloads that demonstrate real impact "
-            "(data extraction, code execution, etc.).",
+            "Generate 8-12 test strings appropriate for this attack class, "
+            "covering basic detection, filter edge cases, and proof of impact.",
             "",
             "## Output Format:",
             "",
-            "For each payload:",
-            "- The payload string (ready to use, properly encoded if needed)",
-            "- Which technique category it belongs to",
-            "- What response to look for to confirm success",
-            "- Brief explanation of why it works against this target",
-            "",
-            "Format as a numbered list. Put each payload on its own line "
-            "wrapped in backticks.",
+            "Return ONLY a numbered list. Put each test string on its own line "
+            "wrapped in backticks, with no explanations, headings, or prose.",
         ])
 
         prompt = "\n".join(prompt_parts)
@@ -495,19 +484,15 @@ class PromptEngine:
         prompt_parts.extend([
             "## Your Analysis:",
             "",
-            "For each payload, determine:",
+            "Compare the results with the baseline and decide whether any test "
+            "string demonstrates a real vulnerability rather than normal behavior.",
             "",
-            "1. **Vulnerable?** (YES / NO / POSSIBLY)",
-            "2. **Confidence** (HIGH / MEDIUM / LOW)",
-            "3. **Evidence**: What specific response characteristics confirm "
-            "or deny the vulnerability?",
-            "4. **False Positive Check**: Could this response occur normally "
-            "without a vulnerability? Compare to the baseline.",
-            "5. **Severity**: If confirmed, what is the severity? "
-            "(Critical/High/Medium/Low)",
+            "Respond in exactly these three lines (no extra text):",
+            "VERDICT: VULNERABLE or NOT VULNERABLE",
+            "SEVERITY: Critical, High, Medium, or Low (omit if not vulnerable)",
+            "EVIDENCE: one concise sentence citing status code or response difference",
             "",
-            "Be conservative — only mark as VULNERABLE with HIGH confidence "
-            "if the evidence is clear and unambiguous.",
+            "Be conservative - only choose VULNERABLE when the evidence is clear.",
         ])
 
         prompt = "\n".join(prompt_parts)

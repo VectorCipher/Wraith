@@ -39,6 +39,7 @@ records results back into memory, and moves to the next step.
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from datetime import datetime
 from typing import Any, AsyncGenerator
@@ -506,6 +507,7 @@ class Orchestrator:
                 role="reasoning",
                 prompt=full_prompt,
                 temperature=0.3,
+                max_tokens=256,
             )
 
             full_response = ""
@@ -622,6 +624,7 @@ class Orchestrator:
                 role="reasoning",
                 prompt=full_prompt,
                 temperature=0.3,
+                max_tokens=256,
             )
 
             full_response = ""
@@ -718,6 +721,7 @@ class Orchestrator:
                 role="coding",
                 prompt=f"{context}\n\n{payload_prompt}",
                 temperature=0.2,
+                max_tokens=320,
             )
 
             # Parse payloads from AI response
@@ -998,6 +1002,7 @@ class Orchestrator:
                 role="reasoning",
                 prompt=prompt,
                 temperature=0.1,  # Low temperature for precise analysis
+                max_tokens=128,
             )
 
             # Parse the AI's verdict
@@ -1091,6 +1096,7 @@ class Orchestrator:
                 role="reasoning",
                 prompt=f"{context}\n\n{chain_prompt}",
                 temperature=0.3,
+                max_tokens=256,
             )
 
             self._memory.log_reasoning(
@@ -1125,6 +1131,7 @@ class Orchestrator:
                     role="coding",
                     prompt=remediation_prompt,
                     temperature=0.1,
+                    max_tokens=512,
                 )
 
                 if response.content:
@@ -1287,8 +1294,12 @@ class Orchestrator:
         if not ai_response:
             return []
 
+        candidates = re.findall(r"`([^`\n]+)`", ai_response)
+        if not candidates:
+            candidates = ai_response.strip().split("\n")
+
         payloads = []
-        for line in ai_response.strip().split("\n"):
+        for line in candidates:
             line = line.strip()
             if not line:
                 continue
@@ -1307,8 +1318,10 @@ class Orchestrator:
                 if len(parts) == 2 and parts[0].isdigit():
                     line = parts[1]
 
-            # Strip backtick wrapping
-            line = line.strip("`").strip("'").strip('"')
+            # Strip backtick wrapping, but preserve payload quotes.
+            line = line.strip("`")
+            if len(line) >= 2 and line[0] == line[-1] and line[0] in ("'", '"'):
+                line = line[1:-1]
 
             if line and len(line) > 1:
                 payloads.append(line)

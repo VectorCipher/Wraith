@@ -181,7 +181,7 @@ class WraithSettings(BaseSettings):
     # Application Metadata
     # -------------------------------------------------------------------
     wraith_version: str = Field(
-        default="0.1.0",
+        default="0.2.0",
         description="Current WRAITH version",
     )
 

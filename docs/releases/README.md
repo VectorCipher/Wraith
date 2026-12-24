@@ -2,7 +2,7 @@
 
 [Implementation plan](../IMPLEMENTATION_PLAN.md) · [Baseline review](../../WRAITH_REVIEW.md)
 
-v0.2.0 is in progress with open release gates. Later entries are planned. No tags, installers or releases have been published by this plan. Each version inherits the previous release's gates. v0.1.0 is the version in source.
+v0.2.0 is the current developer preview release. Later entries are planned. Each version inherits the previous release's gates. v0.2.0 is the version in source.
 
 | Version | Theme | Channel | User outcome |
 |---|---|---|---|

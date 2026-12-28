@@ -2,6 +2,7 @@
 
 DESCRIPTION = "WRAITH Autonomous AI Penetration Testing Agent"
 OFFLINE_COMMANDS = {
+    "credentials": "Set, check or remove an offline profile credential in the OS vault.",
     "providers": "List providers or inspect one provider's capabilities.",
     "profiles": "Manage offline model profiles and the preferred entry.",
     "setup": "Initialize or reopen the offline Knowledge Core catalog.",

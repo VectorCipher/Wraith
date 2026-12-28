@@ -14,6 +14,11 @@ if __name__ == "__main__" and sys.argv[1:] in ([], ["--help"]):
 
 from cli.help_text import OFFLINE_COMMANDS
 
+if __name__ == "__main__":
+    from privacy import protect_cli
+
+    protect_cli()
+
 if __name__ == "__main__" and sys.argv[1] in OFFLINE_COMMANDS:
     from cli.knowledge import offline_app as app
 else:

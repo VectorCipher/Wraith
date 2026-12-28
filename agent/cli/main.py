@@ -1,3 +1,8 @@
+if __name__ == "__main__":
+    from privacy import protect_cli
+
+    protect_cli()
+
 import asyncio
 from pathlib import Path
 from cli.help_text import COMMANDS, DESCRIPTION

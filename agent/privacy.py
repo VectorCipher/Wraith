@@ -1,5 +1,7 @@
 """Standard-library policy checks for the CLI bootstrap."""
 import os
+import socket
+import sys
 from pathlib import Path
 
 
@@ -29,3 +31,22 @@ def live_block():
     except (OSError, RuntimeError, ValueError):
         return "Cannot verify privacy policy. Live commands blocked."
     return None
+
+
+def _deny_network(event, args):
+    # Block before DNS or socket I/O.
+    if event == "socket.__new__":
+        if args[1] in (socket.AF_INET, socket.AF_INET6):
+            raise PermissionError("Local Lock blocks Internet sockets.")
+    elif event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
+        if args[0].family in (socket.AF_INET, socket.AF_INET6):
+            raise PermissionError("Local Lock blocks Internet traffic.")
+    elif event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
+                   "socket.getnameinfo"):
+        raise PermissionError("Local Lock blocks network access.")
+
+
+def protect_cli():
+    """Install once at standalone CLI startup. Audit hooks last until process exit."""
+    if live_block():
+        sys.addaudithook(_deny_network)

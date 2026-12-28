@@ -21,6 +21,17 @@ app = typer.Typer(
 console = Console()
 register(app)
 
+
+def require_live():
+    from privacy import live_block
+
+    reason = live_block()
+    if reason:
+        typer.echo(reason, err=True)
+        raise typer.Exit(1)
+    typer.echo("Local Lock OFF")
+
+
 @app.command(help=COMMANDS["scan"])
 def scan(
     url: str = typer.Argument(..., help="Target URL to scan"),
@@ -35,6 +46,7 @@ def scan(
         min=1, help="Agent time budget in minutes"
     ),
 ):
+    require_live()
     if mode == ScanMode.WHITEBOX:
         raise typer.BadParameter("Whitebox source analysis is not implemented.")
     from config import settings
@@ -47,6 +59,8 @@ def scan(
     choice = typer.prompt("Enter your choice (1 or 2)", default="1")
     
     if choice == "2":
+        typer.confirm("Allow sending prompts and scan data to OpenRouter and its remote "
+                      "model providers for this run?", default=False, abort=True)
         settings.llm_provider = "openrouter"
         api_key = typer.prompt("Enter your OpenRouter API Key", hide_input=True)
         if not api_key.strip():
@@ -89,6 +103,7 @@ def scan(
 
 @app.command(help=COMMANDS["models"])
 def models():
+    require_live()
     console.print("[cyan]Checking Ollama models...[/cyan]")
     from llm.client import LLMClient
     

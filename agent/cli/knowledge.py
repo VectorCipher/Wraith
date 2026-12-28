@@ -10,6 +10,7 @@ import typer
 
 from cli.help_text import OFFLINE_COMMANDS
 from cli.credentials import credentials
+from cli.privacy import privacy
 from cli.diagnostics import diagnose
 from cli.profiles import profiles, providers
 from knowledge.catalog import CatalogError, open_catalog, status
@@ -85,7 +86,7 @@ def knowledge(action: str, as_json: bool = typer.Option(False, "--json")):
 
 
 def register(app):
-    for command in (setup, doctor, demo, knowledge, providers, profiles, credentials):
+    for command in (setup, doctor, demo, knowledge, providers, profiles, credentials, privacy):
         app.command(help=OFFLINE_COMMANDS[command.__name__])(command)
 
 

@@ -62,6 +62,48 @@ def _validate(name, provider, model, destination):
         raise ProfileError("Hosted providers require a remote destination.")
 
 
+def preview_profile(name, provider, model, destination):
+    """Resolve a preference without silently replacing existing profile metadata."""
+    creating = any(value is not None for value in (provider, model, destination))
+    if not name:
+        raise ProfileError("Supply --profile NAME.")
+    if creating:
+        if not provider or not model:
+            raise ProfileError("Supply both --provider and --model for a new profile.")
+        if destination is None:
+            destination = provider_info(provider)["default_destination"]
+        _validate(name, provider, model, destination)
+    current = next((p for p in profiles("list") if p["name"] == name), None)
+    if current is None and not creating:
+        raise ProfileError("Profile does not exist.")
+    if current is None:
+        return {"name": name, "model": model, "destination": destination,
+                "provider": provider_info(provider), "selected": False}
+    if creating:
+        _check_match(current, provider, model, destination)
+    return current
+
+
+def save_preference(item, *, allow_create):
+    """Recheck reviewed metadata and select within one write transaction."""
+    name, provider = item["name"], item["provider"]["id"]
+    model, destination = item["model"], item["destination"]
+    _validate(name, provider, model, destination)
+    with _database("add" if allow_create else "use") as db:
+        row = db.execute("SELECT * FROM profiles WHERE name=?", (name,)).fetchone()
+        if row is not None:
+            _check_match(_record(row), provider, model, destination)
+        elif allow_create:
+            _manage(db, "add", name, provider, model, destination)
+        return _manage(db, "use", name, None, None, None)
+
+
+def _check_match(current, provider, model, destination):
+    if (current["provider"]["id"], current["model"], current["destination"]) != (
+            provider, model, destination):
+        raise ProfileError("Profile differs. Use profiles update or choose another name.")
+
+
 def profiles(action, name=None, provider=None, model=None, destination=None):
     if action not in ("list", "show", "add", "update", "use", "remove"):
         raise ProfileError("Choose list, show, add, update, use or remove.")

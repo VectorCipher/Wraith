@@ -12,15 +12,17 @@ _FIELD = re.compile(
 )
 _BEARER = re.compile(r"(?i)\b(?:Bearer|Basic)\s+[^\s,;]+")
 _USERINFO = re.compile(r"(://)[^/\s?#@]+@")
-_KEY = re.compile(r"\b(?:sk-|ghp_|github_pat_)[\w-]{8,}")
+_KEY = re.compile(r"\b(?:sk-|ghp_|github_pat_|AIza|hf_)[\w-]{8,}")
+_ENV_KEYS = ("OPENROUTER_API_KEY", "NVD_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
+             "GEMINI_API_KEY", "GOOGLE_API_KEY", "HF_TOKEN", "GITHUB_TOKEN")
 
 
 def redact(text):
     settings = getattr(sys.modules.get("config"), "settings", None)
-    for field in ("openrouter_api_key", "nvd_api_key"):
-        for value in (getattr(settings, field, None), os.getenv(field.upper())):
-            if isinstance(value, str) and value:
-                text = text.replace(value, "[REDACTED]")
+    values = [os.getenv(key) for key in _ENV_KEYS]
+    values.extend(getattr(settings, field, None) for field in ("openrouter_api_key", "nvd_api_key"))
+    for value in sorted({v for v in values if isinstance(v, str) and v}, key=len, reverse=True):
+        text = text.replace(value, "[REDACTED]")
     text = _USERINFO.sub(r"\1[REDACTED]@", text)
     text = _FIELD.sub(r"\1[REDACTED]", text)
     return _KEY.sub("[REDACTED]", _BEARER.sub("[REDACTED]", text))

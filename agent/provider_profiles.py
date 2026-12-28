@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import sqlite3
 
+from utils.redaction import redact
+
 
 # These describe Wraith client code, not the capabilities of every hosted model.
 PROVIDERS = {
@@ -51,7 +53,7 @@ def _validate(name, provider, model, destination):
         raise ProfileError("Use a short profile name with letters, digits, dots, underscores or hyphens.")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:+-]{0,159}", model) or "://" in model:
         raise ProfileError("Expected a model ID without a URL or credentials.")
-    if any(re.search(r"(?i)(?:^|/)(?:sk-|AIza|ghp_|github_pat_|Bearer)", value)
+    if any(redact(value) != value or re.search(r"(?i)(?:^|/)(?:sk-|AIza|ghp_|github_pat_|Bearer)", value)
            for value in (name, model)):
         raise ProfileError("Credential-like values are prohibited.")
     if destination not in ("local", "remote"):

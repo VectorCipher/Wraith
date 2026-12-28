@@ -12,7 +12,12 @@ if __name__ == "__main__" and sys.argv[1:] in ([], ["--help"]):
     print(root_help())
     raise SystemExit(0)
 
-from cli.main import app
+from cli.help_text import OFFLINE_COMMANDS
+
+if __name__ == "__main__" and sys.argv[1] in OFFLINE_COMMANDS:
+    from cli.knowledge import offline_app as app
+else:
+    from cli.main import app
 
 if __name__ == "__main__":
     app()

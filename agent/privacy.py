@@ -34,6 +34,9 @@ def live_block():
 
 
 def _deny_network(event, args):
+    if event in ("subprocess.Popen", "os.system", "os.exec", "os.spawn",
+                 "os.posix_spawn", "os.startfile", "os.fork", "os.forkpty"):
+        raise PermissionError("Local Lock blocks child processes.")
     # Block before DNS or socket I/O.
     if event == "socket.__new__":
         if args[1] in (socket.AF_INET, socket.AF_INET6):

@@ -1,5 +1,6 @@
 """Offline inventory of provider metadata. No credentials or network clients."""
-from contextlib import closing
+from contextlib import closing, contextmanager
+from uuid import uuid4
 import os
 from pathlib import Path
 import re
@@ -74,12 +75,22 @@ def profiles(action, name=None, provider=None, model=None, destination=None):
     elif any(value is not None for value in (provider, model, destination)):
         raise ProfileError("Profile options apply only to add and update.")
 
-    path = Path(os.getenv("WRAITH_PROFILES_PATH") or Path.home() / ".wraith" / "profiles.db")
+    if action == "list" and not _path().exists():
+        return []
+    with _database(action) as db:
+        return _manage(db, action, name, provider, model, destination)
+
+
+def _path():
+    return Path(os.getenv("WRAITH_PROFILES_PATH") or Path.home() / ".wraith" / "profiles.db")
+
+
+@contextmanager
+def _database(action):
+    path = _path()
     if action == "add":
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     elif not path.exists():
-        if action == "list":
-            return []
         raise ProfileError("Profile does not exist.")
 
     mode = "ro" if action in ("show", "list") else ("rwc" if action == "add" else "rw")
@@ -100,26 +111,67 @@ def profiles(action, name=None, provider=None, model=None, destination=None):
             db.execute("PRAGMA user_version = 1")
         elif app_id != 0x57525046 or version != 1:
             raise ProfileError("Unrecognized profile database or unsupported schema.")
-        if action == "list":
-            return [_record(row) for row in db.execute("SELECT * FROM profiles ORDER BY name")]
-        row = db.execute("SELECT * FROM profiles WHERE name=?", (name,)).fetchone()
-        if action == "add":
-            if row:
-                raise ProfileError("Profile exists. Use update to replace its metadata.")
-            db.execute("INSERT INTO profiles(name,provider,model,destination) VALUES (?,?,?,?)",
-                       (name, provider, model, destination))
-        elif not row:
-            raise ProfileError("Profile does not exist.")
-        elif action == "remove":
-            db.execute("DELETE FROM profiles WHERE name=?", (name,))
-            return {"removed": name}
-        elif action == "update":
-            db.execute("UPDATE profiles SET provider=?,model=?,destination=? WHERE name=?",
-                       (provider, model, destination, name))
-        elif action == "use":
-            db.execute("UPDATE profiles SET selected=0 WHERE selected=1")
-            db.execute("UPDATE profiles SET selected=1 WHERE name=?", (name,))
-        return _record(db.execute("SELECT * FROM profiles WHERE name=?", (name,)).fetchone())
+        if mode != "ro":
+            db.execute("""CREATE TABLE IF NOT EXISTS credential_refs (
+                name TEXT PRIMARY KEY, ref TEXT UNIQUE NOT NULL
+            )""")
+        yield db
+
+
+@contextmanager
+def credential_ref(profile, action):
+    name = profile["name"]
+    # Reserve a durable identifier before modifying the external vault so a
+    # failed write can be retried or cleared using the same identifier.
+    if action == "set":
+        with _database("credential") as db:
+            row = db.execute("SELECT * FROM profiles WHERE name=?", (name,)).fetchone()
+            if not row or _record(row) != profile:
+                raise ProfileError("Profile changed. Try again.")
+            db.execute("INSERT OR IGNORE INTO credential_refs VALUES (?,?)", (name, uuid4().hex))
+            reserved = db.execute("SELECT ref FROM credential_refs WHERE name=?", (name,)).fetchone()[0]
+    with _database("show" if action == "status" else "credential") as db:
+        if action == "status" and not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='credential_refs'"
+        ).fetchone():
+            yield None
+            return
+        row = db.execute("""SELECT ref FROM profiles LEFT JOIN credential_refs USING(name)
+                            WHERE name=?""", (name,)).fetchone()
+        if not row or (action == "set" and row["ref"] != reserved):
+            raise ProfileError("Profile missing or changed. Try again.")
+        yield row["ref"]
+        if action == "remove":
+            db.execute("DELETE FROM credential_refs WHERE name=?", (name,))
+
+
+def _manage(db, action, name, provider, model, destination):
+    if action == "list":
+        return [_record(row) for row in db.execute("SELECT * FROM profiles ORDER BY name")]
+    row = db.execute("SELECT * FROM profiles WHERE name=?", (name,)).fetchone()
+    if action == "add":
+        if row:
+            raise ProfileError("Profile exists. Use update to replace its metadata.")
+        db.execute("INSERT INTO profiles(name,provider,model,destination) VALUES (?,?,?,?)",
+                   (name, provider, model, destination))
+    elif not row:
+        raise ProfileError("Profile does not exist.")
+    changes_destination = action == "update" and (
+        provider != row["provider"] or destination != row["destination"]
+    )
+    if action == "remove" or changes_destination:
+        if db.execute("SELECT 1 FROM credential_refs WHERE name=?", (name,)).fetchone():
+            raise ProfileError("Remove the profile credential first with credentials remove.")
+    if action == "remove":
+        db.execute("DELETE FROM profiles WHERE name=?", (name,))
+        return {"removed": name}
+    elif action == "update":
+        db.execute("UPDATE profiles SET provider=?,model=?,destination=? WHERE name=?",
+                   (provider, model, destination, name))
+    elif action == "use":
+        db.execute("UPDATE profiles SET selected=0 WHERE selected=1")
+        db.execute("UPDATE profiles SET selected=1 WHERE name=?", (name,))
+    return _record(db.execute("SELECT * FROM profiles WHERE name=?", (name,)).fetchone())
 
 
 def _record(row):

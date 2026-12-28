@@ -72,17 +72,18 @@ class PrivacyTests(unittest.TestCase):
     def test_locked_process_denies_network_before_io(self):
         entry = Path(__file__).resolve().parents[1] / "agent" / "wraith.py"
         script = """
-import runpy, socket, sys
+import runpy, socket, subprocess, sys
 sys.argv = [sys.argv[1], "privacy", "status", "--json"]
 try:
     runpy.run_path(sys.argv[0], run_name="__main__")
 except SystemExit as exit:
     assert exit.code == 0
 def backup(event, args):
-    if event.startswith("socket."):
+    if event.startswith("socket.") or event == "subprocess.Popen":
         raise AssertionError(event)
 sys.addaudithook(backup)
-for call in (lambda: socket.socket(socket.AF_INET),
+for call in (lambda: subprocess.run([sys.executable, "-V"]),
+             lambda: socket.socket(socket.AF_INET),
              lambda: socket.socket(socket.AF_INET6),
              lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM),
              lambda: socket.getaddrinfo("localhost", 80),
@@ -100,6 +101,24 @@ for call in (lambda: socket.socket(socket.AF_INET),
                                     capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(json.loads(result.stdout)["local_lock"])
+
+    def test_credential_argument_rejection_does_not_echo(self):
+        entry = Path(__file__).resolve().parents[1] / "agent" / "wraith.py"
+        for extra in ("CANARY", "--key=CANARY"):
+            result = subprocess.run([sys.executable, "-I", "-S", str(entry),
+                                     "credentials", "set", "desktop", extra],
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 1)
+            self.assertNotIn("CANARY", result.stdout + result.stderr)
+            self.assertIn("Never pass keys", result.stderr)
+
+    def test_profile_rejects_configured_key_before_storage(self):
+        path = self.home / "profiles.db"
+        with patch.dict(os.environ, OPENAI_API_KEY="privatecanary", WRAITH_PROFILES_PATH=str(path)):
+            error = self.invoke("profiles", "add", "example", "--provider", "ollama",
+                                "--model", "privatecanary", code=1)
+            self.assertNotIn("privatecanary", str(error))
+            self.assertFalse(path.exists())
 
     def test_offline_commands_make_no_socket_attempts(self):
         entry = Path(__file__).resolve().parents[1] / "agent" / "wraith.py"

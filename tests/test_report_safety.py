@@ -11,7 +11,7 @@ from types import SimpleNamespace as Record
 from cli.outcome import finish_run
 from databases.db import DatabaseManager
 from models.scan import ScanStatus
-from models.target import Endpoint
+from models.target import Endpoint, Parameter
 from models.vulnerability import Evidence, Severity, Vulnerability, VulnerabilityType
 from reporters.html_reporter import HtmlReporter
 
@@ -28,14 +28,27 @@ class ReportSafety(unittest.TestCase):
     def export(self):
         return Path(self.reporter.generate_report("test")).read_text(encoding="utf-8")
 
-    @patch.dict("os.environ", OPENROUTER_API_KEY="privatecanary")
     def test_report_masks_configured_secrets_and_refuses_secret_filename(self):
-        self.db.save_scan("safe", "https://privatecanary.example.org/", "running")
+        with patch.dict("os.environ", OPENROUTER_API_KEY=""):
+            self.db.save_scan("safe", "https://privatecanary.example.org/", "running")
+        env = patch.dict("os.environ", OPENROUTER_API_KEY="privatecanary")
+        env.start()
+        self.addCleanup(env.stop)
         html = Path(self.reporter.generate_report("safe")).read_text(encoding="utf-8")
         self.assertNotIn("privatecanary", html)
         self.assertIn("[REDACTED].example.org", html)
         with self.assertRaisesRegex(ValueError, "Unsafe scan ID"):
             self.reporter.generate_report("privatecanary")
+
+    def test_scan_summary_excludes_credentials_on_insert_and_update(self):
+        for _ in range(2):
+            self.db.save_scan("summary", "https://u:CANARY@[::1]:8080/CANARY?q=CANARY#CANARY",
+                              "running", {"mode": "full", "max_duration_minutes": 30,
+                                          "nested": {"password": "CANARY"}})
+            row = self.db.get_scan("summary")
+            self.assertEqual(row["target_url"], "https://[::1]")
+            self.assertNotIn("CANARY", str(row))
+            self.assertIn("max_duration_minutes", row["config_json"])
 
     def test_connections_close_without_garbage_collection(self):
         # Retain handles so cleanup cannot accidentally rely on reference counting.
@@ -91,6 +104,33 @@ class ReportSafety(unittest.TestCase):
                 self.assertIn(f">{status}</div>", html)
                 self.assertEqual("Incomplete assessment" in html, code != 0)
                 self.assertNotIn("CANARY", html)
+
+    @patch.dict("os.environ", GEMINI_API_KEY="CANARY_KEY")
+    def test_stored_evidence_and_index_columns(self):
+        self.db.save_endpoint("test", Endpoint(path="/public?q=CANARY", parameters=[
+            Parameter(name="sid", location="cookie", example_value="CANARY")]))
+        self.db.save_vulnerability("test", Vulnerability(
+            severity=Severity.HIGH, vuln_type=VulnerabilityType.XSS,
+            title="CANARY_KEY", endpoint="/public#CANARY", description="password=CANARY",
+            evidence=[Evidence(request_sent="Authorization: Bearer CANARY",
+                               response_received="Set-Cookie: sid=CANARY",
+                               payload_used="CANARY_KEY")]))
+        with self.db._transaction() as db:
+            for table in ("endpoints", "vulnerabilities"):
+                row = db.execute(f"SELECT * FROM {table}").fetchone()
+                self.assertNotIn("CANARY", str(dict(row)))
+        self.assertEqual(self.db.get_endpoints("test")[0].path, "/public")
+        self.assertEqual(len(self.db.get_vulnerabilities("test")[0].evidence), 1)
+
+    def test_result_log_masks_secrets(self):
+        from payload_engine.logger import PayloadLogger, PayloadResult
+        PayloadLogger(self.db).log_result(PayloadResult(
+            scan_id="test", target_url="https://user:CANARY@example.org/?q=CANARY",
+            payload_raw="password=CANARY", failure_reason="Bearer CANARY"))
+        with self.db._transaction() as db:
+            row = db.execute("SELECT * FROM payload_results").fetchone()
+            self.assertIsNotNone(row)
+            self.assertNotIn("CANARY", str(dict(row)))
 
     def test_safe_export(self):
         secret = "CANARY"

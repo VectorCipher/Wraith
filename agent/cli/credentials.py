@@ -1,6 +1,7 @@
 """Desktop credential management for the offline profile inventory."""
 import getpass
 import json
+import os
 import sys
 import warnings
 
@@ -70,6 +71,10 @@ def _change(action, name):
 
 
 def credentials(action: str, name: str, as_json: bool = typer.Option(False, "--json")):
+    if action == "set" and os.getenv("WRAITH_HEADLESS", "0") != "0":
+        message = "Credential entry requires an interactive session."
+        typer.echo(json.dumps({"error": message}) if as_json else message, err=True)
+        raise typer.Exit(1)
     try:
         state = _change(action, name)
     except ProfileError as error:

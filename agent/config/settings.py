@@ -369,8 +369,5 @@ try:
         f"Settings loaded — Ollama: {settings.ollama_host}, "
         f"Model: {settings.model}"
     )
-except Exception as e:
-    # If settings fail to load, this is a fatal configuration error.
-    # We log it and re-raise so the app doesn't start in a broken state.
-    logger.error(f"Failed to load settings: {e}")
-    raise
+except Exception:
+    raise RuntimeError("Failed to load settings. Check configuration values.") from None

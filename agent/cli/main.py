@@ -1,6 +1,7 @@
 import asyncio
 from pathlib import Path
 from cli.help_text import COMMANDS, DESCRIPTION
+from cli.knowledge import register
 from cli.outcome import finish_run
 
 import typer
@@ -18,6 +19,7 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
+register(app)
 
 @app.command(help=COMMANDS["scan"])
 def scan(

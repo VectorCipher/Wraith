@@ -2,6 +2,8 @@
 
 DESCRIPTION = "WRAITH Autonomous AI Penetration Testing Agent"
 OFFLINE_COMMANDS = {
+    "providers": "List providers or inspect one provider's capabilities.",
+    "profiles": "Manage offline model profiles and the preferred entry.",
     "setup": "Initialize or reopen the offline Knowledge Core catalog.",
     "doctor": "Check catalog integrity and source references.",
     "demo": "Try a synthetic catalog in a temporary directory.",

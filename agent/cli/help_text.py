@@ -2,6 +2,7 @@
 
 DESCRIPTION = "WRAITH Autonomous AI Penetration Testing Agent"
 OFFLINE_COMMANDS = {
+    "privacy": "Show privacy status, lock or unlock live CLI commands.",
     "credentials": "Set, check or remove an offline profile credential in the OS vault.",
     "providers": "List providers or inspect one provider's capabilities.",
     "profiles": "Manage offline model profiles and the preferred entry.",

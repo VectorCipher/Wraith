@@ -4,11 +4,13 @@ import os
 import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Optional
 
 import typer
 
 from cli.help_text import OFFLINE_COMMANDS
 from cli.credentials import credentials
+from cli.diagnostics import diagnose
 from cli.profiles import profiles, providers
 from knowledge.catalog import CatalogError, open_catalog, status
 
@@ -59,8 +61,17 @@ def setup(as_json: bool = typer.Option(False, "--json")):
     _run("setup", as_json)
 
 
-def doctor(as_json: bool = typer.Option(False, "--json")):
-    _run("doctor", as_json)
+def doctor(
+    profile: Optional[str] = typer.Option(None, "--profile", help="Inspect one saved profile."),
+    selected: bool = typer.Option(False, "--selected", help="Inspect the preferred profile."),
+    all_profiles: bool = typer.Option(False, "--all-profiles", help="Inspect every saved profile."),
+    check_vault: bool = typer.Option(False, "--check-vault", help="Check linked OS vault entries."),
+    as_json: bool = typer.Option(False, "--json"),
+):
+    if profile is None and not (selected or all_profiles or check_vault):
+        _run("doctor", as_json)
+        return
+    diagnose(profile, selected, all_profiles, check_vault, as_json)
 
 
 def demo(as_json: bool = typer.Option(False, "--json")):

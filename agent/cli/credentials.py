@@ -34,6 +34,20 @@ def _prompt():
     return value
 
 
+def credential_status(profile, *, check_vault):
+    """Only open the desktop vault when explicitly requested and a link exists."""
+    with credential_ref(profile, "status") as ref:
+        if not ref:
+            return "unlinked"
+        if not check_vault:
+            return "linked_unchecked"
+        try:
+            return "present" if _vault().get_password(f"Wraith.profile.{ref}", "api-key") else "missing"
+        except Exception:
+            # Keyring errors can contain private backend details.
+            return "unavailable"
+
+
 def _change(action, name):
     if action not in ("set", "status", "remove"):
         raise ProfileError("Choose set, status or remove.")

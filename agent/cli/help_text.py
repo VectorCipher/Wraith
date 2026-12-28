@@ -1,7 +1,14 @@
 """Root CLI help shared by the lightweight entry point and Typer."""
 
 DESCRIPTION = "WRAITH Autonomous AI Penetration Testing Agent"
+OFFLINE_COMMANDS = {
+    "setup": "Initialize or reopen the offline Knowledge Core catalog.",
+    "doctor": "Check catalog integrity and source references.",
+    "demo": "Try a synthetic catalog in a temporary directory.",
+    "knowledge": "Inspect the offline catalog with knowledge status.",
+}
 COMMANDS = {
+    **OFFLINE_COMMANDS,
     "models": "List available models and check their health.",
     "report": "Generate a report from a previous scan.",
     "scan": "Start an autonomous penetration test against a target URL.",

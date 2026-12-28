@@ -6,7 +6,7 @@ OFFLINE_COMMANDS = {
     "credentials": "Set, check or remove an offline profile credential in the OS vault.",
     "providers": "List providers or inspect one provider's capabilities.",
     "profiles": "Manage offline model profiles and the preferred entry.",
-    "setup": "Initialize or reopen the offline Knowledge Core catalog.",
+    "setup": "Initialize the offline catalog and optionally choose a provider profile.",
     "doctor": "Check catalog integrity or inspect saved provider profiles offline.",
     "demo": "Try a synthetic catalog in a temporary directory.",
     "knowledge": "Inspect the offline catalog with knowledge status.",

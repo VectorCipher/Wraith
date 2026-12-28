@@ -28,6 +28,15 @@ class ReportSafety(unittest.TestCase):
     def export(self):
         return Path(self.reporter.generate_report("test")).read_text(encoding="utf-8")
 
+    @patch.dict("os.environ", OPENROUTER_API_KEY="privatecanary")
+    def test_report_masks_configured_secrets_and_refuses_secret_filename(self):
+        self.db.save_scan("safe", "https://privatecanary.example.org/", "running")
+        html = Path(self.reporter.generate_report("safe")).read_text(encoding="utf-8")
+        self.assertNotIn("privatecanary", html)
+        self.assertIn("[REDACTED].example.org", html)
+        with self.assertRaisesRegex(ValueError, "Unsafe scan ID"):
+            self.reporter.generate_report("privatecanary")
+
     def test_connections_close_without_garbage_collection(self):
         # Retain handles so cleanup cannot accidentally rely on reference counting.
         handles = []

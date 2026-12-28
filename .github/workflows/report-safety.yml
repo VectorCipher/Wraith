@@ -50,6 +50,16 @@ jobs:
           file="$RUNNER_TEMP/report-output/wraith_report_demo.html"
           grep -q 'Incomplete assessment' "$file"
           if grep -q CANARY "$file"; then exit 1; fi
+      - name: Verify locked CLI inside a network-isolated container
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --tmpfs /tmp \
+            -e HOME=/tmp -e WRAITH_LOCAL_LOCK=1 -v "$PWD/agent:/cli:ro" \
+            --entrypoint sh wraith-report:check -ec '
+              test "$(ls /sys/class/net)" = lo
+              python /cli/wraith.py setup --json
+              python /cli/wraith.py doctor --json
+              python /cli/wraith.py demo --json
+            '
   agent-runtime-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20

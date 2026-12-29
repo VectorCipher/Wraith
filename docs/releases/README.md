@@ -2,7 +2,8 @@
 
 [Implementation plan](../IMPLEMENTATION_PLAN.md) · [Baseline review](../../WRAITH_REVIEW.md)
 
-v0.2.0 is the current developer preview release. Later entries are planned. Each version inherits the previous release's gates. v0.2.0 is the version in source.
+v0.2.0 is the latest tagged developer preview. The source version is v0.3.0-rc.1,
+an unpublished offline candidate. Each version inherits the previous release's gates.
 
 | Version | Theme | Channel | User outcome |
 |---|---|---|---|

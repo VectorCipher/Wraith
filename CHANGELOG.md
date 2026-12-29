@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — v0.3.0 offline preview
+## v0.3.0-rc.1 — Offline preview candidate (unreleased)
 
 - Initialize and inspect a schema 1 Knowledge Core catalog. Run a synthetic
   demo without retaining its temporary records.

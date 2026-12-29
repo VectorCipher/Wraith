@@ -6,7 +6,7 @@
 
 **WRAITH** is an AI-assisted security testing project with a Python CLI and Go scanner.
 
-## v0.3.0 offline preview
+## v0.3.0-rc.1 offline preview candidate
 
 The [release checklist](docs/releases/v0.3.0.md) tracks the development version.
 Use Python 3.10 or 3.11 in a fresh virtual environment. From the repository root,

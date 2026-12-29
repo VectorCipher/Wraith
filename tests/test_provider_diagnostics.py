@@ -55,11 +55,40 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertTrue(data["offline"])
         entries = {item["provider"]: item for item in data["profiles"]}
         self.assertEqual(set(entries), set(PROVIDERS))
+        for provider, entry in entries.items():
+            expected = "implemented" if provider in ("ollama", "openrouter") else "unknown"
+            self.assertEqual(entry["client_capabilities"]["chat"], expected)
+            self.assertEqual(entry["client_capabilities"]["streaming"], expected)
+            self.assertEqual(entry["model_compatibility"], "unchecked")
+            self.assertFalse(entry["destination_verified"])
         self.assertTrue(all(item["connectivity"] == "unchecked" for item in entries.values()))
         self.assertIn("Remote destination", " ".join(entries["openrouter"]["issues"]))
         self.assertIn("planned", " ".join(entries["gemini"]["issues"]))
         self.assertEqual(entries["ollama"]["issues"], [])
         self.assertEqual(before, self.path.read_bytes())
+        self.vault.assert_not_called()
+
+    @patch.dict(os.environ, WRAITH_LOCAL_LOCK="1")
+    def test_locked_inventory(self):
+        profiles("add", "remote", "openrouter", "example")
+        profiles("add", "custom", "openai-compatible", "example", "local")
+        profiles("use", "remote")
+        result = self.invoke("--all-profiles")
+        self.assertTrue(result["local_lock"])
+        entries = {item["profile"]: item for item in result["profiles"]}
+        self.assertTrue(entries["remote"]["selected"])
+        self.assertFalse(entries["custom"]["selected"])
+        self.assertIn("Local Lock blocks", " ".join(entries["remote"]["issues"]))
+        self.assertIn("locality", " ".join(entries["custom"]["issues"]))
+        self.vault.assert_not_called()
+
+    @patch.dict(os.environ, WRAITH_LOCAL_LOCK="CANARY")
+    def test_invalid_policy_stops_before_vault_access(self):
+        profiles("add", "work", "openrouter", "example")
+        with credential_ref(profiles("show", "work"), "set"):
+            pass
+        result = self.invoke("--all-profiles", "--check-vault", code=1)
+        self.assertIn("Local Lock", result["error"])
         self.vault.assert_not_called()
 
     def test_selected_and_explicit_vault_access(self):
@@ -94,4 +123,6 @@ class DiagnosticsTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(entry), "doctor", "--profile", "desktop"],
                                 capture_output=True, text=True, timeout=15, check=True)
         self.assertIn("Declared destination: local", result.stdout)
+        self.assertIn("Client capabilities: chat=implemented", result.stdout)
+        self.assertIn("Model compatibility and destination unverified", result.stdout)
         self.assertNotIn("CANARY", result.stdout + result.stderr)

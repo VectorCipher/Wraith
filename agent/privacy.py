@@ -51,5 +51,10 @@ def _deny_network(event, args):
 
 def protect_cli():
     """Install once at standalone CLI startup. Audit hooks last until process exit."""
+    # Reject extra credential arguments before Click can echo them in an error.
+    if sys.argv[1:2] == ["credentials"]:
+        fields = [arg for arg in sys.argv[2:] if arg not in ("--json", "--help")]
+        if len(fields) > 2 or any(arg.startswith("-") for arg in fields):
+            raise SystemExit("Use credentials ACTION PROFILE [--json]. Never pass keys as arguments.")
     if live_block():
         sys.addaudithook(_deny_network)

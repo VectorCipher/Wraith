@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import Any
 
 from utils.logger import get_logger
+from utils.redaction import redact
 
 logger = get_logger("payload_engine.logger")
 
@@ -146,15 +147,15 @@ class PayloadLogger:
                     """,
                     (
                         result.scan_id,
-                        result.target_url,
-                        result.payload_raw,
-                        result.attack_class,
+                        redact(result.target_url.split("?", 1)[0].split("#", 1)[0]),
+                        redact(result.payload_raw),
+                        redact(result.attack_class),
                         result.response_code,
                         result.response_body_hash,
                         result.waf_detected,
-                        result.waf_signature,
-                        result.failure_reason,
-                        result.mutation_applied,
+                        redact(result.waf_signature) if result.waf_signature else None,
+                        redact(result.failure_reason),
+                        redact(result.mutation_applied),
                         result.mutation_succeeded,
                     ),
                 )

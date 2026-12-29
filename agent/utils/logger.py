@@ -10,6 +10,9 @@ from pathlib import Path
 from rich.console import Console
 from rich.logging import RichHandler
 from rich.theme import Theme
+from utils.redaction import CredentialFilter
+
+_credentials = CredentialFilter()
 
 
 WRAITH_THEME = Theme(
@@ -59,9 +62,9 @@ def setup_logging(level: str = "INFO", log_file: str | None = None) -> None:
         console=console,
         show_time=True,
         show_path=False,
-        markup=True,
-        rich_tracebacks=True,
-        tracebacks_show_locals=True,
+        markup=False,
+        rich_tracebacks=False,
+        tracebacks_show_locals=False,
         log_time_format="[%H:%M:%S]",
     )
     rich_handler.setLevel(log_level)
@@ -83,6 +86,8 @@ def setup_logging(level: str = "INFO", log_file: str | None = None) -> None:
         handlers.append(file_handler)
 
     # ---- Configure root logger ----
+    for handler in handlers:
+        handler.addFilter(_credentials)
     logging.basicConfig(
         level=log_level,
         handlers=handlers,
@@ -125,4 +130,6 @@ def get_logger(name: str) -> logging.Logger:
         logger.error("Something failed")
         logger.critical("Fatal error, aborting")
     """
-    return logging.getLogger(f"wraith.{name}")
+    logger = logging.getLogger(f"wraith.{name}")
+    logger.addFilter(_credentials)
+    return logger

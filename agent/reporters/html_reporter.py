@@ -13,6 +13,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from databases.db import DatabaseManager
 from utils.logger import get_logger
+from utils.redaction import redact
 
 logger = get_logger("reporters.html")
 
@@ -24,7 +25,8 @@ class HtmlReporter:
         
         # Setup Jinja2 environment
         template_dir = Path(__file__).parent / "templates"
-        self.env = Environment(loader=FileSystemLoader(str(template_dir)), autoescape=True)
+        self.env = Environment(loader=FileSystemLoader(str(template_dir)), autoescape=True,
+                               finalize=lambda value: redact(value) if isinstance(value, str) else value)
         
         # Ensure reports directory exists
         if reports_dir is None:
@@ -43,6 +45,8 @@ class HtmlReporter:
         """
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", scan_id):
             raise ValueError("Invalid scan ID")
+        if redact(scan_id) != scan_id:
+            raise ValueError("Unsafe scan ID")
         scan = self.db.get_scan(scan_id)
         if not scan:
             raise ValueError(f"Scan ID {scan_id} not found in database.")

@@ -29,6 +29,15 @@ def offline_cli():
 
 
 class ReportingCLI(unittest.TestCase):
+    def test_remote_refusal_before_key_prompt(self):
+        cli = offline_cli()
+        with (patch("privacy.live_block", return_value=None),
+              patch.dict(sys.modules, {"config": Record(settings=Record())})):
+            result = CliRunner().invoke(cli.app, ["scan", "https://example.invalid"], input="2\nn\n")
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("Allow sending prompts", result.output)
+        self.assertNotIn("Enter your OpenRouter API Key", result.output)
+
     def test_root_help_matches_typer(self):
         cli = offline_cli()
         registered = {
@@ -78,7 +87,9 @@ class ReportingCLI(unittest.TestCase):
                         scan_id=status, run=simulate,
                         task_tree=Record(root=Record(status=ScanStatus.COMPLETED, children=[])),
                     )
-                    with patch.dict(sys.modules, {"config": Record(settings=Record())}), patch.object(
+                    with patch("privacy.live_block", return_value=None), patch.dict(
+                        sys.modules, {"config": Record(settings=Record())}
+                    ), patch.object(
                         cli, "finish_run", lambda run, db, seconds: finish_run(run, db, 0.05)
                     ):
                         result = runner.invoke(cli.app, ["scan", "https://example.invalid"], input="1\n")

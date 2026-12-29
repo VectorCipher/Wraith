@@ -12,12 +12,38 @@ import os
 from pathlib import Path
 from typing import Any, List, Optional
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from utils.logger import get_logger
+from utils.redaction import redact
 from models.vulnerability import Vulnerability
 from models.target import Endpoint
 
 logger = get_logger("databases.db")
+
+
+def _public_target(url):
+    if url is None:
+        return None  # Preserve the database NOT NULL constraint.
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname
+        if parsed.scheme in ("http", "https") and host and redact(host) == host:
+            return f"{parsed.scheme}://{host if ':' not in host else '[' + host + ']'}"
+    except ValueError:
+        pass
+    return ""
+
+
+def _protected_record(value):
+    """Mask before serializing so escaping cannot conceal credential fields."""
+    if isinstance(value, list):
+        return [_protected_record(item) for item in value]
+    if isinstance(value, dict):
+        return {key: None if key == "example_value" else _protected_record(item)
+                for key, item in value.items()}
+    return redact(value) if isinstance(value, str) else value
+
 
 class DatabaseManager:
     """Manages SQLite database connections and operations."""
@@ -133,7 +159,15 @@ class DatabaseManager:
     # ===================================================================
     def save_scan(self, scan_id: str, target_url: str, status: str, config: dict = None):
         """Save or update a scan record."""
-        config_str = json.dumps(config) if config else "{}"
+        # Persist only public summary fields. Nested settings may include credentials.
+        summary = {}
+        if config:
+            if config.get("mode") in ("full", "blackbox", "whitebox"):
+                summary["mode"] = config["mode"]
+            if type(config.get("max_duration_minutes")) is int:
+                summary["max_duration_minutes"] = config["max_duration_minutes"]
+        config_str = json.dumps(summary)
+        target_url = _public_target(target_url)
         
         with self._transaction() as conn:
             # Upsert
@@ -141,6 +175,7 @@ class DatabaseManager:
                 INSERT INTO scans (scan_id, target_url, start_time, status, config_json)
                 VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(scan_id) DO UPDATE SET
+                    target_url = excluded.target_url,
                     status = excluded.status,
                     config_json = excluded.config_json
             ''', (scan_id, target_url, datetime.now().isoformat(), status, config_str))
@@ -168,11 +203,13 @@ class DatabaseManager:
     # ===================================================================
     def save_endpoint(self, scan_id: str, endpoint: Endpoint):
         """Save a discovered endpoint."""
+        data = _protected_record(endpoint.model_dump(mode="json"))
+        data["path"] = data["path"].split("?", 1)[0].split("#", 1)[0]
         with self._transaction() as conn:
             conn.execute('''
                 INSERT INTO endpoints (scan_id, method, path, data_json)
                 VALUES (?, ?, ?, ?)
-            ''', (scan_id, endpoint.method, endpoint.path, endpoint.model_dump_json()))
+            ''', (scan_id, data["method"], data["path"], json.dumps(data)))
 
     def get_endpoints(self, scan_id: str) -> List[Endpoint]:
         """Retrieve all endpoints for a scan."""
@@ -182,11 +219,14 @@ class DatabaseManager:
 
     def save_vulnerability(self, scan_id: str, vuln: Vulnerability):
         """Save a confirmed vulnerability."""
+        data = _protected_record(vuln.model_dump(mode="json"))
+        data["endpoint"] = data["endpoint"].split("?", 1)[0].split("#", 1)[0]
         with self._transaction() as conn:
             conn.execute('''
                 INSERT INTO vulnerabilities (scan_id, severity, vuln_type, title, endpoint, data_json)
                 VALUES (?, ?, ?, ?, ?, ?)
-            ''', (scan_id, vuln.severity.value, vuln.vuln_type.value, vuln.title, vuln.endpoint, vuln.model_dump_json()))
+            ''', (scan_id, vuln.severity.value, vuln.vuln_type.value, data["title"],
+                  data["endpoint"], json.dumps(data)))
 
     def get_vulnerabilities(self, scan_id: str) -> List[Vulnerability]:
         """Retrieve all vulnerabilities for a scan."""

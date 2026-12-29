@@ -128,3 +128,80 @@ jobs:
 
           asyncio.run(main())
           PY
+
+  package-offline-rc:
+    if: github.event_name == 'push' && github.repository == 'VectorCipher/Wraith' && github.ref == 'refs/heads/release/v0.3.0'
+    needs: [report-tests, synthetic-container-exclusions, agent-runtime-tests, scanner-health]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build only the reviewed offline candidate
+        run: |
+          test "$(cat VERSION)" = 0.3.0-rc.1
+          python3 -I tools/build_offline_rc.py
+          cd dist
+          sha256sum --check --strict wraith-offline-0.3.0-rc.1.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-offline-rc-${{ github.run_id }}
+          path: dist/wraith-offline-0.3.0-rc.1.*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  sign-offline-rc:
+    needs: package-offline-rc
+    environment: release-candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-offline-rc-${{ github.run_id }}
+          path: candidate
+      - name: Check reviewed RC1 inputs before signing
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(find . -mindepth 1 | wc -l)" -eq 3
+          test -z "$(find . -mindepth 1 ! -type f -print -quit)"
+          sha256sum --check --strict - <<'HASHES'
+          02c21629c90a1e96002dc638674ff39e7ce55b545bf118bd545419a2aa81f4de  wraith-offline-0.3.0-rc.1.zip
+          e5098d2aa0012cfec337edabd5df2731dfb222cb0f353b103a6330a0515b1d44  wraith-offline-0.3.0-rc.1.cdx.json
+          83c9b6c48cc982cefd32a79eb917fa75d8340bacf8954813d66fde46f0bc8470  wraith-offline-0.3.0-rc.1.sha256
+          HASHES
+      - name: Sign SLSA build provenance with GitHub OIDC
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: candidate/wraith-offline-0.3.0-rc.1.*
+          create-storage-record: false
+      - name: Verify all three signed subjects against this workflow and commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          test -s "$BUNDLE"
+          for file in candidate/wraith-offline-0.3.0-rc.1.{zip,cdx.json,sha256}; do
+            gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/report-safety.yml" \
+              --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF" \
+              --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners
+          done
+          cp "$BUNDLE" candidate/wraith-offline-0.3.0-rc.1.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-offline-rc-${{ github.sha }}-${{ github.run_attempt }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 30

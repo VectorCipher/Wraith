@@ -4,13 +4,31 @@
 
 # WRAITH: Autonomous AI Penetration Testing Agent
 
-**WRAITH** is a fully local, autonomous AI-powered penetration testing agent. It leverages the reasoning capabilities of local Large Language Models (like `qwen3.5:4b` or `llama3`) to autonomously discover, plan, and execute sophisticated attacks against web targets, using a high-speed Go-based engine.
+**WRAITH** is an AI-assisted security testing project with a Python CLI and Go scanner.
+
+## v0.3.0 offline preview
+
+The [release checklist](docs/releases/v0.3.0.md) tracks the development version.
+Use Python 3.10 or 3.11 in a fresh virtual environment. From the repository root,
+install the offline CLI dependencies, then try the disposable demo.
+
+```sh
+python -m pip install -r tests/requirements-report.txt
+python agent/wraith.py demo --json
+python agent/wraith.py privacy status --json
+python agent/wraith.py providers
+```
+
+Use `python agent/wraith.py setup --interactive` to create a persistent catalog
+and profile preference. The inventory does not configure the live runtime.
+See the [changelog](CHANGELOG.md) for limitations and validation scope.
 
 ---
 
 ## ⚡ Features
 
-- **100% Local Execution**: WRAITH requires no cloud APIs. Your target data and vulnerabilities never leave your machine.
+- **Local Lock** blocks live CLI commands when enabled. The default is unlocked.
+  Use external network isolation for stronger guarantees.
 - **Decoupled Architecture**: 
   - **The Brain (Python)**: An AI orchestrator that maintains state, builds context, formulates attacks, and manages the test lifecycle.
   - **The Muscle (Go)**: A high-performance gRPC server that executes HTTP requests, crawls targets, and fingerprints technologies instantly.

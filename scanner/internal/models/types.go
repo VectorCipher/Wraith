@@ -20,7 +20,7 @@ const (
 	DefaultMaxResponseBody int64 = 1 * 1024 * 1024
 
 	// Version is the scanner service version.
-	Version = "0.2.0"
+	Version = "0.3.0-rc.1"
 )
 
 // Config holds the scanner's runtime configuration.

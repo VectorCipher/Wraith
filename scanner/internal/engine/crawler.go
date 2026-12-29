@@ -143,7 +143,7 @@ func (c *Crawler) crawlPage(ctx context.Context, req *pb.CrawlRequest, pageURL s
 	// Apply custom headers and cookies
 	utils.ApplyHeaders(httpReq, req.GetHeaders())
 	utils.ApplyCookies(httpReq, req.GetCookies())
-	httpReq.Header.Set("User-Agent", "WRAITH-Scanner/0.2.0")
+	httpReq.Header.Set("User-Agent", "WRAITH-Scanner/0.3.0-rc.1")
 
 	start := time.Now()
 	resp, err := c.httpClient.Do(httpReq)

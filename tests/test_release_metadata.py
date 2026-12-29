@@ -24,11 +24,12 @@ class ReleaseMetadata(unittest.TestCase):
 
     def test_version_matches_manifest(self):
         expected = (ROOT / "VERSION").read_text().strip()
-        self.assertRegex(expected, r"^\d+\.\d+\.\d+$")
+        self.assertRegex(expected, r"^\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?$")
         for name, pattern in [
             ("agent/config/settings.py", r'wraith_version: str = Field\(\s*default="([^"]+)"'),
             ("agent/models/report.py", r'wraith_version: str = "([^"]+)"'),
             ("scanner/internal/models/types.go", r'Version\s*=\s*"([^"]+)"'),
+            ("scanner/internal/engine/crawler.go", r'"WRAITH-Scanner/([^"]+)"'),
         ]:
             with self.subTest(name=name):
                 self.assertEqual(re.findall(pattern, (ROOT / name).read_text(encoding="utf-8")), [expected])

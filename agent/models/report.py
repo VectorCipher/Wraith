@@ -62,7 +62,7 @@ class ReportMetadata(BaseModel):
     scan_started_at: datetime | None = None
     scan_ended_at: datetime | None = None
     scan_duration_seconds: float = 0.0
-    wraith_version: str = "0.2.0"
+    wraith_version: str = "0.3.0-rc.1"
     total_endpoints_tested: int = 0
     total_requests_sent: int = 0
 
